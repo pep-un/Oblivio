@@ -5,7 +5,7 @@
 <form method="post">
   {% csrf_token %}
   {{ form.revision }}
-  {% include "widgets/resource_header.html" with resource=object resource_matches=form.rows.get_queryset editing=True %}
+  {% include "widgets/resource_header.html" with resource=object resource_matches=form.existing editing=True %}
   {% bootstrap_form_errors form type="non_fields" %}
   <section class="card mb-4">
     <div class="card-body">
@@ -15,6 +15,10 @@
           <div class="text-secondary small">Edit validation and notes for each match, or apply a bulk validation.</div>
         </div>
       </div>
+      {% if form.page.has_other_pages %}
+        <p>Save before changing pages. URL changes and “Apply to all” affect every page.</p>
+        {% bootstrap_pagination form.page %}
+      {% endif %}
       {% bootstrap_field form.attributes %}
       {% bootstrap_field form.confirm_removals %}
       <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
@@ -63,7 +67,7 @@
               </tr>
               {% endwith %}
             {% empty %}
-              <tr><td colspan="6" class="text-secondary">No existing matches. Select personal data above to add matches.</td></tr>
+              <tr><td colspan="6" class="text-secondary">No existing matches on this page. Select personal data above to add matches.</td></tr>
             {% endfor %}
           </tbody>
         </table>

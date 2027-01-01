@@ -204,10 +204,10 @@ class Resource(models.Model):
         return result
 
 
-    def revision(self, matches) -> str:
+    def revision(self, matches, visible=()) -> str:
         """An opaque revision for rejecting stale multi-record edits."""
         state = (
-            self.pk, self.url, self.updated_at,
+            self.pk, self.url, self.updated_at, sorted(visible),
             [
                 (m.pk, m.attribute_id, m.validation_status, m.validation_at,
                  m.resolved_at, m.notes, m.updated_at)
@@ -224,7 +224,7 @@ class Resource(models.Model):
     @transaction.atomic
     def update_matches(
         self, *, url: str, attributes,
-        revision: str, confirm_removals: bool, rows: dict,
+        revision: str, confirm_removals: bool, rows: dict, visible: set,
         bulk_status: str = "", bulk_all: bool = False,
     ) -> tuple[int, int, int]:
         """Update shared resource data and its match set as a single transaction."""
@@ -239,13 +239,15 @@ class Resource(models.Model):
         existing = list(self.matches.select_for_update().select_related("attribute").order_by("pk"))
         if any(match.attribute.profile_id != profile.pk for match in existing):
             raise ValidationError("The resource is no longer available.")
-        if not constant_time_compare(self.revision(existing), revision):
+        if not constant_time_compare(self.revision(existing, visible), revision):
             raise ValidationError("These matches have changed. Reload the page before saving.")
-        if set(rows) != {match.pk for match in existing}:
+        if set(rows) != {m.pk for m in existing if m.attribute_id in visible}:
             raise ValidationError("The match selection has changed. Reload the page.")
 
         existing_ids = {match.attribute_id for match in existing}
-        attribute_ids = profile._checked_attributes(attributes, existing_ids).keys()
+        # Only checkboxes on this page can change membership.
+        retained_elsewhere = [m.attribute for m in existing if m.attribute_id not in visible]
+        attribute_ids = profile._checked_attributes([*attributes, *retained_elsewhere], existing_ids).keys()
         removed = [match for match in existing if match.attribute_id not in attribute_ids]
         retained = [match for match in existing if match.attribute_id in attribute_ids]
         if removed and not confirm_removals:
@@ -270,15 +272,15 @@ class Resource(models.Model):
 
         changed = []
         for match in retained:
-            row = rows[match.pk]
-            requested_status = row["validation_status"]
+            row = rows.get(match.pk, {})
+            requested_status = row.get("validation_status", match.validation_status)
             if match.pk in bulk_targets and bulk_status:
                 requested_status = bulk_status
             elif url_changed and requested_status == match.validation_status:
                 # An unchanged form value is not a new verification of a new URL.
                 requested_status = Match.ValidationStatus.DISCOVERED
             fields = match.apply_validation(requested_status, identity_changed=url_changed)
-            if match.notes != row["notes"]:
+            if "notes" in row and match.notes != row["notes"]:
                 match.notes = row["notes"]
                 fields.add("notes")
             if fields:

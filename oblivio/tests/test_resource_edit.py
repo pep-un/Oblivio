@@ -273,3 +273,20 @@ class ResourceEditTests(TestCase):
         Match.objects.create(resource=self.resource, attribute=self.foreign_attribute)
         self.assertEqual(self.client.get(self.url).status_code, 404)
         self.assertEqual(self.client.post(self.url, data).status_code, 404)
+
+    def test_large_editor_preserves_other_pages_and_rejects_replayed_page(self):
+        attrs = [self.profile.attributes.create(kind="alias", value=f"Batch {i:03}") for i in range(208)]
+        self.profile.create_matches(url=self.resource.url, attributes=attrs)
+        page = self.url + "?page=2"
+        form = self.client.get(page).context["form"]
+        data = editor_payload(form)
+        self.assertEqual(form.page.paginator.num_pages, 3)
+        self.assertEqual(len(form.rows), 100)
+        data["matches-0-notes"] = "Second page"
+        self.assertEqual(self.client.post(self.url, data).status_code, 200)
+        self.assertRedirects(self.client.post(page, data), page)
+        self.assertEqual(self.resource.matches.count(), 210)
+        self.assertEqual(self.resource.matches.get(notes="Second page").pk, form.rows[0].instance.pk)
+        self.email_match.refresh_from_db()
+        self.assertEqual(self.email_match.notes, "Original email note")
+        self.assertEqual(self.client.post(page, data).status_code, 200)

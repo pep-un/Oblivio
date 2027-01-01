@@ -1,4 +1,5 @@
 from django import forms
+from django.core.paginator import Paginator
 
 from .models import Match, ProfileAttribute, Resource
 
@@ -80,27 +81,32 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
     )
     bulk_all = forms.BooleanField(required=False, label="Apply to all retained matches")
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, page=1, **kwargs):
         super().__init__(*args, **kwargs)
         resource = self.instance
         matches = resource.matches.for_profile(resource.profile).select_related(
             "attribute", "resource"
         ).order_by("pk")
-        self.rows = MatchRows(self.data if self.is_bound else None, instance=resource, queryset=matches)
-        existing = self.rows.get_queryset()
-        # Cap submitted rows before Django constructs forms, using the same scoped queryset.
-        self.rows.max_num = self.rows.absolute_max = len(existing)
-        self.initial["attributes"] = [m.attribute_id for m in existing]
-        self.initial["revision"] = resource.revision(existing)
+        self.existing = list(matches)
+        linked = {m.attribute_id for m in self.existing}
+        choices = ProfileAttribute.objects.selectable(resource.profile, linked).order_by("kind", "value", "pk")
+        self.page = Paginator(choices.values_list("pk", flat=True), 100).get_page(page)
+        self.visible = set(self.page)
+        self.fields["attributes"].queryset = choices.filter(pk__in=self.visible)
+        self.fields["attributes"].required = linked <= self.visible
+        self.initial["attributes"] = sorted(linked & self.visible)
+        self.initial["revision"] = resource.revision(self.existing, self.visible)
+        self.rows = MatchRows(
+            self.data if self.is_bound else None, instance=resource,
+            queryset=matches.filter(attribute_id__in=self.visible),
+        )
+        self.rows.max_num = self.rows.absolute_max = len(linked & self.visible)
         self.fields["url"].help_text = (
             "Changing the URL clears previous removal dates and resets unchanged validations to Discovered."
         )
         self.fields["attributes"].help_text = (
             "Checked attributes remain associated. Unchecked matches are permanently deleted."
         )
-        self.fields["attributes"].queryset = ProfileAttribute.objects.selectable(
-            resource.profile, self.initial["attributes"],
-        ).order_by("kind", "value", "pk")
         for row in self.rows:
             # Django binds instances from this resource. Check the complete ordered ID
             # list below instead of looking up each submitted ID again in the database.
@@ -128,7 +134,7 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
             return resource
         # Apply the inline edits, association changes and bulk decisions atomically.
         resource.edit_counts = resource.update_matches(
-            rows={r["id"]: r for r in self.rows.cleaned_data}, **self.cleaned_data,
+            visible=self.visible, rows={r["id"]: r for r in self.rows.cleaned_data}, **self.cleaned_data,
         )
         return resource
 

@@ -305,13 +305,16 @@ class ResourceEditView(MatchWriteMixin, ResourceQuerySetMixin, UpdateView):
     template_name = "pages/resource_edit.html"
     form_class = ResourceEditForm
 
+    def get_form_kwargs(self):
+        return super().get_form_kwargs() | {"page": self.request.GET.get("page")}
+
     def get_queryset(self):
         # Exclude an entire resource if even one linked attribute belongs elsewhere.
         inconsistent = Match.objects.exclude(attribute__profile=self.profile)
         return super().get_queryset().exclude(matches__in=inconsistent)
 
     def get_success_url(self):
-        return reverse("oblivio:resource-edit", args=[self.object.pk])
+        return self.request.get_full_path()
 
     def get_success_message(self, cleaned_data):
         return "Matches saved: %s added, %s removed, %s updated." % self.object.edit_counts
