@@ -1,11 +1,12 @@
 from django.urls import path
 
 from . import views
+from .views import FoundationView
 
 app_name = "oblivio"
 
 urlpatterns = [
-    path("", views.FoundationView.as_view(), name="foundation"),
+    path("", FoundationView.as_view(), name="foundation"),
     path("matches/", views.MatchListView.as_view(), name="match-list"),
     path("matches/new/", views.MatchCreateView.as_view(), name="match-create"),
     path("matches/<int:pk>/", views.ResourceDetailView.as_view(by_match=True), name="match-detail"),
