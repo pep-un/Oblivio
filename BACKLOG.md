@@ -6,6 +6,8 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 
 SIM-01–04 and SIM-06 cover documentation, regression tests, shared match rules, detail rendering, forms and write errors. Keep django-tables2. Verify both detail routes, isolation, stale writes and rollback with the full suite. Visual release review remains pending.
 
+SIM-07–15 cover batched match writes, paginated editing, URL validation, normalized uniqueness, shared views, inline formsets, templates, cleanup and CI. Verify a 210-match edit and the creation query budget. Migration 0006 requires a backup and a check for equivalent attributes.
+
 ## 0.1 — Exposure inventory
 
 ### [x] OB-01 — Project foundation

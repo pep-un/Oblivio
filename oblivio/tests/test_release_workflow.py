@@ -40,7 +40,7 @@ class ReleaseWorkflowTests(TestCase):
         return client
 
     def test_complete_offline_exposure_workflow(self):
-        # Use the actual authenticated views and submitted form fields, not services.
+        # Use the actual authenticated views and submitted form fields.
         with (
             patch("socket.getaddrinfo", side_effect=AssertionError("network forbidden")),
             patch("socket.socket.connect", side_effect=AssertionError("network forbidden")),

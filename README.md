@@ -61,7 +61,9 @@ and a disabled Cases button until release 0.2. Choose **Add matches**,
 enter an HTTP(S) URL and select one or more active attributes; optionally add notes.
 The application records the URL without contacting the website and skips existing matches.
 After submission it returns to the list; raw attribute values and notes are not shown there.
-Review discoveries in the inventory or edit all matches for one resource together.
+Review discoveries in the inventory or edit a resource in pages of 100 selectable attributes.
+Save before changing pages. URL changes and "Apply to all" affect every page.
+Before upgrading an existing database, see the [migration precautions](OPERATIONS.md#upgrading-through-migration-0006_attribute_digest).
 Changing the URL clears removal dates and resets unchanged validations. Unchecking
 a linked attribute permanently deletes its match after confirmation. See [F02](SPECIFICATIONS.md)
 for the full review workflow.

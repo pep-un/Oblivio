@@ -30,7 +30,7 @@ class MatchDetailsTests(TestCase):
         cls.foreign_match = Match.objects.create(
             resource=cls.foreign_resource, attribute=cls.foreign_attribute, notes="Foreign note"
         )
-        # Database writes outside the normal service can create inconsistent
+        # Database writes outside model validation can create inconsistent
         # records. Both directions must be excluded from all business views.
         cls.cross_resource_match = Match.objects.create(resource=cls.foreign_resource, attribute=cls.attribute)
         cls.cross_attribute_resource = cls.profile.resources.create(url="https://inconsistent.example/")

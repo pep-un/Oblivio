@@ -110,7 +110,7 @@ Use LoginRequiredMixin and owner/profile-scoped querysets for every business vie
 
 The resource editor binds a Resource ModelForm and a bounded Django inline formset. Only existing rows are editable. New associations come from the attribute selection. Validate the ordered row IDs against the scoped queryset before passing cleaned changes to the atomic `Resource.update_matches()` method.
 
-Scope all reads to the current profile. Recheck ownership, selected IDs, allowed transitions and opaque revisions inside the write transaction. Derive revisions from the current resource and ordered match state. Confirm removals explicitly. Reject stale or inconsistent edits without partial writes. Preserve existing notes when appending timestamped resolution actions. See F02 in SPECIFICATIONS.md for behavior.
+Scope all reads to the current profile. Recheck ownership, selected IDs, allowed transitions and opaque revisions inside the write transaction. Derive editor revisions from the current resource, ordered match state and visible attribute IDs. Only visible memberships may be removed. Batch inserts and updates inside the transaction and set update timestamps explicitly. Confirm removals explicitly. Reject stale or inconsistent edits without partial writes. Preserve existing notes when appending timestamped resolution actions. See F02 in SPECIFICATIONS.md for behavior.
 
 ### Routes by release
 

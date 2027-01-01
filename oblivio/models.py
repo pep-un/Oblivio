@@ -40,10 +40,10 @@ class Profile(models.Model):
         if not ids or None in ids:
             raise ValidationError("Select at least one personal data attribute.")
         allowed = ProfileAttribute.objects.select_for_update().selectable(self, linked_ids)
-        selected = allowed.order_by("pk").in_bulk(ids)
-        if selected.keys() != ids:
+        selected = allowed.filter(pk__in=ids).order_by("pk").values_list("pk", flat=True)
+        if set(selected) != ids:
             raise ValidationError("One or more selected attributes are no longer available.")
-        return selected
+        return ids
 
     @transaction.atomic
     def create_matches(self, *, url: str, attributes, notes: str = "") -> tuple[int, int]:
@@ -53,7 +53,7 @@ class Profile(models.Model):
         selected = self._checked_attributes(attributes)
         resource, created = self.resources.get_or_create(url=canonical_url)
         existing = () if created else resource.matches.values_list("attribute_id", flat=True)
-        added = resource._add_matches(selected.keys() - set(existing), notes)
+        added = resource._add_matches(selected - set(existing), notes)
         return added, len(selected) - added
 
 
@@ -71,6 +71,8 @@ class ProfileAttributeQuerySet(models.QuerySet):
         return super().update(**kwargs)
 
     def bulk_create(self, objs, **kwargs):
+        if kwargs.get("update_conflicts") and "value" in (kwargs.get("update_fields") or []):
+            raise ValueError("Use save() when changing attribute values.")
         objs = list(objs)
         for obj in objs:
             obj.value_digest = obj.normalized_digest()
@@ -121,7 +123,7 @@ class ProfileAttribute(models.Model):
 
     def save(self, *args, **kwargs):
         fields = kwargs.get("update_fields")
-        if fields is None or "value" in fields:
+        if fields is None or "value" in fields or "value_digest" in fields:
             self.value_digest = self.normalized_digest()
             if fields is not None:
                 kwargs["update_fields"] = {*fields, "value_digest"}
@@ -263,7 +265,7 @@ class Resource(models.Model):
         existing_ids = {match.attribute_id for match in existing}
         # Only checkboxes on this page can change membership.
         retained_elsewhere = [m.attribute for m in existing if m.attribute_id not in visible]
-        attribute_ids = profile._checked_attributes([*attributes, *retained_elsewhere], existing_ids).keys()
+        attribute_ids = profile._checked_attributes([*attributes, *retained_elsewhere], existing_ids)
         removed = [match for match in existing if match.attribute_id not in attribute_ids]
         retained = [match for match in existing if match.attribute_id in attribute_ids]
         if removed and not confirm_removals:

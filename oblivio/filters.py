@@ -1,14 +1,21 @@
 import re
 
 import django_filters
+from django_filters.constants import EMPTY_VALUES
 
 from .models import Match, ProfileAttribute
 
 
 class InventoryFilter(django_filters.FilterSet):
     @property
+    def active_count(self):
+        if not self.is_valid():
+            return 0
+        return sum(value not in EMPTY_VALUES for value in self.form.cleaned_data.values())
+
+    @property
     def has_filters(self):
-        return self.is_bound and (not self.is_valid() or self.form.has_changed())
+        return self.is_bound and (not self.is_valid() or self.active_count > 0)
 
 
 class ProfileAttributeFilter(InventoryFilter):
