@@ -6,31 +6,30 @@ This document defines technical boundaries and persistence. Functional behavior 
 
 A single Django project and a single business application, `oblivio`, with Django 5.2 LTS (latest security patch), Python 3.12+, SQLite, Django ORM, Auth, Admin, Forms and Templates. Bootstrap 5 CSS is served locally. Render standard HTML on the server, with ordinary form submissions and redirects; no client-side framework or JavaScript dependency. Use English source names, documentation and initial UI strings, with Django translation facilities where appropriate.
 
-For now, use Django's native development server (`runserver`) on loopback with local SQLite. Keep repository documentation and the dependency list at the repository root, and application source, configuration, templates and static assets in `src/`. Scheduled checks use Django management commands and Cron from 0.3. No queue/broker, separate business apps, API framework, headless browser or OCR engine.
+For now, use Django's native development server (`runserver`) on loopback with local SQLite. Keep manage.py, configuration, the business application, templates, static assets and documentation at the repository root. Scheduled checks use Django management commands and Cron from 0.3. No queue/broker, separate business apps, API framework, headless browser or OCR engine.
 
 Suggested code layout (create modules when their functionality is implemented):
 
 ```text
 requirements.txt
-src/
-    manage.py
-    config/                 # project configuration, settings, URLs, WSGI
-    oblivio/                # single business app
-        models.py
-        managers.py
-        forms.py
-        views.py
-        urls.py
-        admin.py
-        migrations/
-        services/           # multi-object use cases
-        tests/
-        extractors/         # 0.3: HTML/PDF extraction
-        management/commands/ # 0.3: scheduled checking
-        search/             # 0.4: provider interfaces and implementations
-    templates/
-        correspondence/     # 0.2: trusted plain-text templates
-    static/
+manage.py
+config/                     # project configuration, settings, URLs, WSGI
+oblivio/                    # single business app
+    models.py
+    managers.py
+    forms.py
+    views.py
+    urls.py
+    admin.py
+    migrations/
+    services/               # multi-object use cases
+    tests/
+    extractors/             # 0.3: HTML/PDF extraction
+    management/commands/    # 0.3: scheduled checking
+    search/                 # 0.4: provider interfaces and implementations
+templates/
+    correspondence/         # 0.2: trusted plain-text templates
+static/
 ```
 
 Prefer normal Django models, custom QuerySets, ModelForms and class-based views. Put simple state predicates and invariants on domain objects; use focused services for operations spanning multiple objects. Avoid generic repositories over Django ORM and implicit signals for critical state changes. All mutation entry points, including administration and commands, must enforce domain invariants. Use short atomic transactions; model validation alone is not automatically executed by `save()`.
@@ -180,7 +179,7 @@ Define a SearchProvider protocol or abstract class with search(query) returning 
 ## 6. Local development and data security
 
 - Use Django Auth sessions/password hashing, CSRF, explicit loopback allowed hosts and a secret key supplied through the process environment. The local development server uses DEBUG=True: keep it on loopback and do not expose it to other hosts. Set Referrer-Policy: no-referrer and Cache-Control: no-store on personal-data responses. External links use noopener/noreferrer; no external asset CDN or telemetry.
-- SQLite uses a persistent local file at src/db.sqlite3 by default. Keep transactions short. SQLite is not encrypted by default; restrict permissions and protect local storage and backups. Use SQLite's backup API for consistent copies and verify restoration with the application stopped.
+- SQLite uses a persistent local file at db.sqlite3 by default. Keep transactions short. SQLite is not encrypted by default; restrict permissions and protect local storage and backups. Use SQLite's backup API for consistent copies and verify restoration with the application stopped.
 - Validate DJANGO_SECRET_KEY, optional DATABASE_PATH and TIME_ZONE. Document local startup, upgrades, backup/restore and, from 0.3, the scheduled command.
 - Logs and diagnostic output carry internal identifiers, counts and stable error codes only, not profile values, complete URLs, raw provider queries, correspondence or private comments. Error messages must not disclose other accounts or secrets.
 

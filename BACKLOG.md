@@ -7,7 +7,7 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 ### [x] OB-01 — Project foundation
 
 - **Depends on:** None.
-- **Scope:** Django project under src/, single business app, custom user model and local development foundation.
+- **Scope:** Django project at the repository root, single business app, custom user model and local development foundation.
 - **Deliverables:** Settings, first migration, dependencies, local assets, startup documentation and tests.
 - **Acceptance:** Fresh database migrates; native runserver serves the foundation page and local assets on loopback; SQLite persists data across restarts; configuration rejects missing secrets; application source link is available; no future-release model is created.
 - **Verification:** Fresh installation, restart persistence, Django system checks and tests, dependency review, migration consistency.

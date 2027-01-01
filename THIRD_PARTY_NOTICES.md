@@ -1,7 +1,7 @@
 # Third-party notices
 
 Bootstrap 5.3.9 CSS is distributed unchanged under the MIT license. The
-[license](src/static/vendor/bootstrap/LICENSE) is included alongside the stylesheet.
+[license](static/vendor/bootstrap/LICENSE) is included alongside the stylesheet.
 The original file is available at
 https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css;
 upstream source is at https://github.com/twbs/bootstrap/tree/v5.3.9.

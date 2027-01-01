@@ -33,7 +33,7 @@ Use Django's test runner and deterministic, isolated tests by default. Test agai
 
 Use fixtures or injected transports instead of live websites and search engines in automated tests. Security-sensitive network behavior can additionally be verified in a controlled isolated environment using synthetic data. Do not make external requests in ordinary tests. Include success, failure, empty, duplicate and unauthorized cases where relevant. Avoid a numeric coverage target in place of meaningful behavior coverage.
 
-Run the applicable commands from the `src/` directory:
+Run the applicable commands from the repository root:
 
 ```sh
 python manage.py check

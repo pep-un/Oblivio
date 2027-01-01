@@ -35,18 +35,17 @@ python3.12 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 export DJANGO_SECRET_KEY="$(python -c 'from secrets import token_urlsafe; print(token_urlsafe(64))')"
-cd src
 python manage.py migrate
 python manage.py runserver
 ```
 
 Open http://127.0.0.1:8000. Use the development server on loopback only.
-SQLite stores the database at `src/db.sqlite3` by default; set
+SQLite stores the database at `db.sqlite3` by default; set
 `DATABASE_PATH` to use another local file (its parent directory must exist).
 Keep the generated secret private and stable across sessions if needed.
-All application code and assets are under `src/`.
+Run Django commands from the repository root.
 
-To run the checks from `src/`:
+To run the checks from the repository root:
 
 ```sh
 python manage.py check
