@@ -52,7 +52,8 @@ forms and filters are rendered server-side without JavaScript.
 
 After updating from OB-03, run `python manage.py migrate` to create the Resource
 and Match tables. The migration is additive. The home page redirects to the match
-list at `/matches/`. Choose **Add matches**,
+list at `/matches/`. The authenticated header includes Profile and Matches navigation
+and a disabled Cases button until release 0.2. Choose **Add matches**,
 enter an HTTP(S) URL and select one or more active attributes; optionally add notes.
 The application records the URL without contacting the website and skips existing matches.
 After submission it returns to the list; raw attribute values and notes are not shown there.
