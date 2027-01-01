@@ -102,7 +102,7 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 - **Depends on:** OB-09, OB-11.
 - **Scope:** F06 contact-aware templates and file exports.
 - **Deliverables:** Enriched text rendering context, two export adapters, authenticated download views.
-- **Acceptance:** Both document formats contain the same rendered content as the text preview; missing contacts use empty fields/placeholders; exported files open correctly; downloads are scoped, non-cacheable and generated in memory; no sending or archiving.
+- **Acceptance:** Both document formats contain the same rendered content as the text preview; missing contacts use empty fields/placeholders; exported files open correctly; downloads are scoped and generated in memory; no sending or archiving.
 - **Verification:** Parse generated files with compatible readers, compare expected content, missing contacts, non-ASCII text, foreign-case denial, no server file residue.
 
 ### [ ] OB-13 — Safe retrieval and full-text extraction

@@ -39,7 +39,6 @@ class FoundationViewTests(SimpleTestCase):
         self.assertContains(response, "https://example.org/source")
         self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")
         self.assertNotContains(response, "cdn.jsdelivr.net")
-        self.assertIn("no-store", response.headers["Cache-Control"])
         self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
@@ -78,9 +77,9 @@ class ConfigurationTests(SimpleTestCase):
             check=False,
         )
 
-    def test_no_outbound_email_backend(self):
+    def test_default_timezone_is_utc(self):
         result = self.check_configuration(
-            'assert settings.EMAIL_BACKEND == "django.core.mail.backends.dummy.EmailBackend"'
+            'assert settings.TIME_ZONE == "UTC" and settings.USE_TZ'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 

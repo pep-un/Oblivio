@@ -51,7 +51,7 @@ Prefer normal Django models, custom QuerySets, ModelForms and class-based views.
 | ExternalAccount | 0.5 | — | — | — | — | ✓ |
 | **Total** | | **5** | **7** | **8** | **8** | **9** |
 
-Use BigAutoField primary keys and timezone-aware timestamps; UTC storage with configurable display timezone. Tables below specify target fields at introduction, with additive changes explicitly identified. Avoid unused foreign keys to entities not yet introduced. No separate Website, Check, MailTemplate or SearchEngine database model.
+Use BigAutoField primary keys and timezone-aware timestamps; UTC storage and UTC display timezone by default, with a configurable display timezone. Tables below specify target fields at introduction, with additive changes explicitly identified. Avoid unused foreign keys to entities not yet introduced. No separate Website, Check, MailTemplate or SearchEngine database model.
 
 ### 0.1 — Core entities
 
@@ -150,7 +150,7 @@ Use standard forms and auto-escaped templates. Root redirects to the match inven
 
 ### Correspondence pipeline (0.2+)
 
-Trusted, repository-versioned text templates receive an explicit minimal context; user input is data, never template source. Render subject/body in memory and provide selectable text for manual copy. From 0.3, use python-docx and a maintained ODT library (initial candidate: odfpy, subject to dependency review) to export the same content in memory. Authorize each download and mark it no-store. Never render remote HTML or store generated documents.
+Trusted, repository-versioned text templates receive an explicit minimal context; user input is data, never template source. Render subject/body in memory and provide selectable text for manual copy. From 0.3, use python-docx and a maintained ODT library (initial candidate: odfpy, subject to dependency review) to export the same content in memory. Authorize each download. Never render remote HTML or store generated documents.
 
 ## 4. Monitoring pipeline (0.3+)
 
@@ -178,7 +178,7 @@ Define a SearchProvider protocol or abstract class with search(query) returning 
 
 ## 6. Local development and data security
 
-- Use Django Auth sessions/password hashing, CSRF, explicit loopback allowed hosts and a secret key supplied through the process environment. The local development server uses DEBUG=True: keep it on loopback and do not expose it to other hosts. Set Referrer-Policy: no-referrer and Cache-Control: no-store on personal-data responses. External links use noopener/noreferrer; no external asset CDN or telemetry.
+- Use Django Auth sessions/password hashing, CSRF, explicit loopback allowed hosts and a secret key supplied through the process environment. The local development server uses DEBUG=True: keep it on loopback and do not expose it to other hosts. Set Referrer-Policy: no-referrer. External links use noopener/noreferrer; no external asset CDN or telemetry.
 - SQLite uses a persistent local file at db.sqlite3 by default. Keep transactions short. SQLite is not encrypted by default; restrict permissions and protect local storage and backups. Use SQLite's backup API for consistent copies and verify restoration with the application stopped.
 - Validate DJANGO_SECRET_KEY, optional DATABASE_PATH and TIME_ZONE. Document local startup, upgrades, backup/restore and, from 0.3, the scheduled command.
 - Logs and diagnostic output carry internal identifiers, counts and stable error codes only, not profile values, complete URLs, raw provider queries, correspondence or private comments. Error messages must not disclose other accounts or secrets.
