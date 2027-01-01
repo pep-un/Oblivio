@@ -290,6 +290,8 @@ class MatchDetailView(MatchQuerySetMixin, DetailView):
             content_template="pages/match_detail.html",
             page_title="Match details",
             page_compact=True,
+            revision=(resource_revision(self.object.resource, [self.object])
+                      if self.object.validation_status == Match.ValidationStatus.DISCOVERED else ""),
             **kwargs,
         )
 
