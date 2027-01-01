@@ -63,9 +63,18 @@ class MatchTable(tables.Table):
         accessor="resource__hostname", verbose_name="Site",
         attrs={"td": {"class": "text-break"}},
     )
-    attribute_type = tables.Column(accessor="attribute__kind", verbose_name="Type")
-    validation_status = tables.Column(verbose_name="Validation")
-    removal = tables.Column(verbose_name="Removal", empty_values=())
+    attribute_type = tables.Column(
+        accessor="attribute__kind", verbose_name="Type",
+        attrs={"cell": {"class": "match-col-type text-nowrap"}},
+    )
+    validation_status = tables.Column(
+        verbose_name="Validation",
+        attrs={"cell": {"class": "match-col-validation text-nowrap"}},
+    )
+    removal = tables.Column(
+        verbose_name="Removal", empty_values=(),
+        attrs={"cell": {"class": "match-col-removal text-nowrap"}},
+    )
     actions = tables.Column(
         verbose_name="Actions", empty_values=(),
         attrs={"th": {"class": "text-end"}, "td": {"class": "text-end text-nowrap"}},

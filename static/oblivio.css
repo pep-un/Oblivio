@@ -47,3 +47,16 @@
     max-height: min(70vh, 30rem);
     overflow-y: auto;
 }
+
+/* Leave status labels and validation controls enough room in match tables. */
+.match-col-type {
+    min-width: 10rem;
+}
+
+.match-col-validation {
+    min-width: 13rem;
+}
+
+.match-col-removal {
+    min-width: 10rem;
+}

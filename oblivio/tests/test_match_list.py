@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -81,6 +84,20 @@ class MatchListTests(TestCase):
         self.assertContains(response, ">Removed<", count=1)
         self.assertContains(response, ">Not removed<", count=1)
         self.assertContains(response, ">Not applicable<", count=1)
+
+    def test_match_column_widths_are_applied_to_headers_and_cells(self):
+        self.create_match("https://own.example/long-url", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
+        response = self.client.get(self.url)
+        css = Path(finders.find("oblivio.css")).read_text()
+        for column, width in (
+            ("match-col-type", "10rem"),
+            ("match-col-validation", "13rem"),
+            ("match-col-removal", "10rem"),
+        ):
+            with self.subTest(column=column):
+                self.assertContains(response, column, count=2)
+                self.assertIn(f".{column} {{\n    min-width: {width};", css)
+        self.assertContains(response, "table-responsive")
 
     def test_pagination_is_stable_and_only_includes_the_current_profile(self):
         matches = [self.create_match(f"https://own.example/match-{i:02d}/") for i in range(27)]

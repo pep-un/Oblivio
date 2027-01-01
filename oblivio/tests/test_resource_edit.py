@@ -113,6 +113,8 @@ class ResourceEditTests(TestCase):
         self.assertContains(r, 'name="matches-1-validation_status"')
         self.assertContains(r, 'name="bulk-status"')
         self.assertContains(r, 'name="bulk-all_matches"')
+        for column in ("match-col-type", "match-col-validation", "match-col-removal"):
+            self.assertContains(r, column, count=3)
         self.assertContains(r, 'name="matches-0-bulk_selected"')
         self.assertContains(r, 'name="csrfmiddlewaretoken"')
         self.assertContains(r, "&lt;script&gt;Alias&lt;/script&gt;")
