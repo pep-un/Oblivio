@@ -60,14 +60,18 @@ class ProfileTests(TestCase):
     def test_existing_profile_is_read_only_with_separate_edit_form(self):
         Profile.objects.create(owner=self.alice, display_name="My profile")
         response = self.client.get(reverse("oblivio:profile"))
-        self.assertContains(response, '<h1 class="h3 mb-0 text-break">Profile My profile</h1>', html=True)
+        self.assertContains(response, '<h1 class="h3 mb-3 text-break">Profile My profile</h1>', html=True)
         self.assertNotContains(response, 'name="display_name"')
         self.assertContains(response, reverse("oblivio:profile-edit"))
         self.assertContains(response, f"""
-            <a class="btn btn-outline-secondary btn-sm"
-               href="{reverse("oblivio:profile-edit")}" aria-label="Edit profile name" title="Edit name">
-                <span class="bi bi-pencil" aria-hidden="true"></span>
-            </a>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                <a class="btn btn-outline-secondary oblivio-action" href="{reverse("oblivio:profile-edit")}">
+                    <span class="bi bi-pencil" aria-hidden="true"></span> Edit profile
+                </a>
+                <a class="btn btn-outline-danger oblivio-action" href="{reverse("oblivio:profile-delete")}">
+                    <span class="bi bi-trash" aria-hidden="true"></span> Delete profile
+                </a>
+            </div>
         """, html=True)
         edit = self.client.get(reverse("oblivio:profile-edit"))
         self.assertContains(edit, 'name="display_name"')
@@ -312,14 +316,34 @@ class AttributeTests(TestCase):
         self.assertContains(response, 'aria-label="Delete City"')
         self.assertNotContains(response, "Personal information")
         self.assertContains(response, 'class="btn-group btn-group-sm"', count=2)
-        self.assertContains(response, " btn-sm", count=1)
-        self.assertContains(response, 'class="btn btn-outline-primary oblivio-action"')
-        self.assertContains(response, 'class="btn btn-outline-danger oblivio-action mt-2"')
+        self.assertNotContains(response, " btn-sm")
+        self.assertContains(response, 'class="btn btn-outline-primary oblivio-action ms-auto"')
+        self.assertContains(response, 'class="btn btn-outline-danger oblivio-action"')
         for icon in ("pencil", "trash", "plus-lg"):
             self.assertContains(response, f'class="bi bi-{icon}" aria-hidden="true"')
         self.assertNotContains(response, "oblivio-icon")
         self.assertNotContains(response, ".svg")
         self.assertContains(response, "/static/oblivio.css")
+
+    def test_filter_and_add_attribute_share_an_aligned_toolbar_above_table(self):
+        for params in ({}, {"kind": "city", "active": "true"}):
+            with self.subTest(params=params):
+                response = self.client.get(reverse("oblivio:profile"), params)
+                body = response.content.decode()
+                start = body.index(
+                    '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">'
+                )
+                end = body.index('<table ', start)
+                toolbar = body[start:end]
+                self.assertIn('<details class="dropdown filter-dropdown d-inline-block">', toolbar)
+                self.assertRegex(
+                    toolbar,
+                    r'</details>\s*<a class="btn btn-outline-primary oblivio-action ms-auto"'
+                    r' href="[^"]+">.*?Add attribute</a>\s*</div>',
+                )
+                self.assertLess(body.index('<h1 class="h3 mb-3 text-break">'), start)
+                self.assertGreater(body.index('> Edit profile</a>'), end)
+                self.assertGreater(body.index('> Delete profile</a>'), end)
 
     def test_profile_table_orders_by_type_active_then_case_insensitive_value(self):
         for kind, active, value in (
@@ -403,7 +427,7 @@ class AttributeTests(TestCase):
         ):
             with self.subTest(params=params):
                 response = self.client.get(url, params)
-                self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block mb-3">')
+                self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block">')
                 self.assertContains(response, '<summary class="btn btn-outline-secondary dropdown-toggle">')
                 self.assertContains(response, 'class="dropdown-menu filter-panel shadow-sm p-3 mt-1"')
                 self.assertContains(response, '>Apply</button>')
@@ -421,7 +445,7 @@ class AttributeTests(TestCase):
 
     def test_invalid_filter_opens_panel_without_counting_unapplied_filters(self):
         response = self.client.get(reverse("oblivio:profile"), {"kind": "city", "active": "invalid"})
-        self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block mb-3" open>')
+        self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block" open>')
         self.assertContains(response, "Select a valid choice.")
         self.assertNotContains(response, "text-bg-primary ms-1")
         self.assertNotContains(response, self.own.value)

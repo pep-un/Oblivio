@@ -156,7 +156,7 @@ class WidgetTests(SimpleTestCase):
             "filter_url": "/example/",
             "filter_label": "Filter examples",
         })
-        self.assertIn('<details class="dropdown filter-dropdown d-inline-block mb-3">', html)
+        self.assertIn('<details class="dropdown filter-dropdown d-inline-block">', html)
         self.assertIn('<summary class="btn btn-outline-secondary dropdown-toggle">', html)
         self.assertIn('class="dropdown-menu filter-panel shadow-sm p-3 mt-1"', html)
         self.assertIn('action="/example/"', html)

@@ -1,15 +1,13 @@
 {% load django_tables2 %}
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-  <div class="d-flex flex-wrap align-items-center gap-3">
-    <h1 class="h3 mb-0 text-break">Profile {{ profile.display_name }}</h1>
-    <a class="btn btn-outline-secondary btn-sm" href="{% url 'oblivio:profile-edit' %}" aria-label="Edit profile name" title="Edit name">
-      <span class="bi bi-pencil" aria-hidden="true"></span>
-    </a>
-  </div>
-  <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:attribute-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add attribute</a>
+<h1 class="h3 mb-3 text-break">Profile {{ profile.display_name }}</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  {% url "oblivio:profile" as filter_url %}
+  {% include "widgets/filters.html" with filter=attribute_filter filter_url=filter_url filter_label="Filter attributes" only %}
+  <a class="btn btn-outline-primary oblivio-action ms-auto" href="{% url 'oblivio:attribute-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add attribute</a>
 </div>
-{% url "oblivio:profile" as filter_url %}
-{% include "widgets/filters.html" with filter=attribute_filter filter_url=filter_url filter_label="Filter attributes" only %}
 {% render_table attributes_table %}
-<a class="btn btn-outline-danger oblivio-action mt-2" href="{% url 'oblivio:profile-delete' %}"><span class="bi bi-trash" aria-hidden="true"></span> Delete profile</a>
+<div class="d-flex flex-wrap gap-2 mt-2">
+  <a class="btn btn-outline-secondary oblivio-action" href="{% url 'oblivio:profile-edit' %}"><span class="bi bi-pencil" aria-hidden="true"></span> Edit profile</a>
+  <a class="btn btn-outline-danger oblivio-action" href="{% url 'oblivio:profile-delete' %}"><span class="bi bi-trash" aria-hidden="true"></span> Delete profile</a>
+</div>
