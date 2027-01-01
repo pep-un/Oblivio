@@ -19,6 +19,8 @@ Oblivio is in development. It does not guarantee discovery of every exposure or 
 - [Functional specifications](SPECIFICATIONS.md)
 - [Technical architecture](ARCHITECTURE.md)
 - [Development backlog](BACKLOG.md)
+- [Local operation and SQLite backup/restore](OPERATIONS.md)
+- [Release notes](RELEASE_NOTES.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## License
@@ -38,7 +40,7 @@ python3.12 -m venv .venv
 pip install -r requirements.txt
 export DJANGO_SECRET_KEY="$(python -c 'from secrets import token_urlsafe; print(token_urlsafe(64))')"
 python manage.py migrate
-python manage.py runserver
+python manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
 Open http://127.0.0.1:8000. Use the development server on loopback only.
@@ -46,7 +48,9 @@ SQLite stores the database at `db.sqlite3` by default; set
 `DATABASE_PATH` to use another local file (its parent directory must exist).
 Keep the generated secret private and stable across sessions if needed.
 Run Django commands from the repository root. After updating an existing checkout,
-rerun `pip install -r requirements.txt` to install the pinned UI extensions.
+make a verified backup first (see [OPERATIONS.md](OPERATIONS.md)), then rerun
+`pip install -r requirements.txt` and `python manage.py migrate --noinput` to install
+the pinned extensions and apply pending migrations.
 The application serves Bootstrap CSS and Bootstrap Icons locally; tables,
 forms and filters are rendered server-side without JavaScript.
 
@@ -68,7 +72,8 @@ and stale edits are rejected rather than silently merging or overwriting records
 Use **Filters** in the inventory to combine URL, site, type, validation and removal state.
 URL and site accept case-insensitive, literal partial text; Site searches the hostname
 only, excluding the port, path and query.
-For confirmed positive matches, use **Mark removed** or **Reopen** from the list
+For discovered matches, use the thumbs-up or thumbs-down buttons beside **Discovered** to confirm positive or negative directly in the list. The action preserves filters, pagination and notes.
+**Mark removed** is always visible, but disabled unless the match is confirmed positive and not yet removed. For removed matches, **Reopen** remains available. For confirmed positive matches, use **Mark removed** or **Reopen** from the list
 or details and enter a note. The note is appended to existing notes with a UTC
 action timestamp. A negative match is not a removed match. Delete a match only
 after confirmation; its resource, profile attribute and sibling matches remain.

@@ -119,6 +119,13 @@ class MatchRevisionForm(forms.Form):
     revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
 
 
+class MatchQuickValidationForm(MatchRevisionForm):
+    validation_status = forms.ChoiceField(choices=(
+        (Match.ValidationStatus.CONFIRMED_POSITIVE, "Confirmed positive"),
+        (Match.ValidationStatus.CONFIRMED_NEGATIVE, "Confirmed negative"),
+    ))
+
+
 class MatchResolutionForm(MatchRevisionForm):
     action = forms.ChoiceField(
         choices=(("remove", "Mark removed"), ("reopen", "Reopen")),

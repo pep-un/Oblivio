@@ -1,0 +1,10 @@
+{% if record.validation_status == "discovered" %}{{ record.get_validation_status_display }}
+<form method="post" action="{% url 'oblivio:match-validation' record.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" class="d-inline-flex align-middle ms-2">
+  {% csrf_token %}
+  <input type="hidden" name="revision" value="{{ revision }}">
+  <div class="btn-group btn-group-sm" role="group" aria-label="Confirm discovered match">
+    <button type="submit" name="validation_status" value="confirmed_positive" class="btn btn-outline-success" aria-label="Confirm positive" title="Confirm positive"><span class="bi bi-hand-thumbs-up" aria-hidden="true"></span></button>
+    <button type="submit" name="validation_status" value="confirmed_negative" class="btn btn-outline-danger" aria-label="Confirm negative" title="Confirm negative"><span class="bi bi-hand-thumbs-down" aria-hidden="true"></span></button>
+  </div>
+</form>
+{% else %}{{ record.get_validation_status_display }}{% endif %}

@@ -173,6 +173,18 @@ def _lock_review_match(*, profile: Profile, match_id: int, revision: str) -> Mat
 
 
 @transaction.atomic
+def confirm_discovered_match(*, profile: Profile, match_id: int, revision: str, status: str):
+    """Confirm a discovered match directly from the inventory."""
+    match = _lock_review_match(profile=profile, match_id=match_id, revision=revision)
+    if match.validation_status != Match.ValidationStatus.DISCOVERED or status not in (
+        Match.ValidationStatus.CONFIRMED_POSITIVE, Match.ValidationStatus.CONFIRMED_NEGATIVE,
+    ):
+        raise ValidationError("Only discovered matches can be confirmed using this action.")
+    fields = apply_match_validation(match, status)
+    match.save(update_fields=fields | {"updated_at"})
+
+
+@transaction.atomic
 def update_match_resolution(*, profile: Profile, match_id: int, revision: str, action: str, note: str):
     """Mark a confirmed positive match removed or reopen it, with a required note."""
     match = _lock_review_match(profile=profile, match_id=match_id, revision=revision)

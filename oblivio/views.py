@@ -6,19 +6,24 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.forms import formset_factory
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.functional import cached_property
-from django.views.generic import CreateView, DeleteView, DetailView, FormView, RedirectView, UpdateView
+from django.views.generic import CreateView, DeleteView, DetailView, FormView, RedirectView, UpdateView, View
+from django.views.generic.detail import SingleObjectMixin
 from django_tables2 import SingleTableView
 
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
-    BulkValidationForm, MatchCreateForm, MatchResolutionForm, MatchRevisionForm, MatchRowForm, ProfileAttributeForm,
+    BulkValidationForm, MatchCreateForm, MatchQuickValidationForm, MatchResolutionForm, MatchRevisionForm,
+    MatchRowForm, ProfileAttributeForm,
     ProfileForm, ResourceEditForm,
 )
 from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
 from .models import Match, Profile, ProfileAttribute, Resource
-from .services import create_matches, delete_match, resource_revision, update_match_resolution, update_resource_matches
+from .services import (
+    confirm_discovered_match, create_matches, delete_match, resource_revision,
+    update_match_resolution, update_resource_matches,
+)
 from .tables import MatchTable, ProfileAttributeTable
 
 
@@ -247,6 +252,33 @@ class MatchListView(MatchQuerySetMixin, SingleTableView):
             source_url=settings.OBLIVIO_SOURCE_URL,
             **kwargs,
         )
+
+
+class MatchValidationView(MatchQuerySetMixin, SingleObjectMixin, View):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, *args, **kwargs):
+        match = self.get_object()
+        form = MatchQuickValidationForm(request.POST)
+        if form.is_valid():
+            try:
+                confirm_discovered_match(
+                    profile=self.profile, match_id=match.pk,
+                    revision=form.cleaned_data["revision"], status=form.cleaned_data["validation_status"],
+                )
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+            except OperationalError as error:
+                if "locked" not in str(error).lower():
+                    raise
+                messages.error(request, "The database is busy. Please try again.")
+            else:
+                messages.success(request, "Match validation updated.")
+        else:
+            messages.error(request, "Invalid validation request. Reload the page before continuing.")
+        # Keep the inventory filters and page; never redirect to a submitted URL.
+        query = {key: request.GET[key] for key in (*MatchFilter.base_filters, "page") if key in request.GET}
+        return redirect(reverse("oblivio:match-list", query=query))
 
 
 class MatchDetailView(MatchQuerySetMixin, DetailView):

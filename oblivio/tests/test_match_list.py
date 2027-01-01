@@ -79,8 +79,8 @@ class MatchListTests(TestCase):
             resolved_at=timezone.now(),
         )
         response = self.client.get(self.url)
-        self.assertContains(response, ">Confirmed positive</td>", count=2)
-        self.assertContains(response, ">Confirmed negative</td>", count=1)
+        self.assertContains(response, '<td class="match-col-validation text-nowrap">Confirmed positive</td>', count=2, html=True)
+        self.assertContains(response, '<td class="match-col-validation text-nowrap">Confirmed negative</td>', count=1, html=True)
         self.assertContains(response, ">Removed</td>", count=1)
         self.assertContains(response, ">Not removed</td>", count=1)
         self.assertContains(response, ">Not applicable</td>", count=1)
