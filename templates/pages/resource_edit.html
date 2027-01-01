@@ -74,9 +74,7 @@
       </div>
     </div>
   </section>
-  <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
-    <a class="btn btn-outline-secondary" href="{% url 'oblivio:resource-detail' object.pk %}">Cancel</a>
-    <button class="btn btn-primary" type="submit">Save changes</button>
-  </div>
+  {% url 'oblivio:resource-detail' object.pk as cancel_url %}
+  {% include "widgets/form_actions.html" with label="Save changes" cancel_url=cancel_url only %}
 </form>
 {% endblock %}

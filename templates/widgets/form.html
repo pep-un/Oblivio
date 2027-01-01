@@ -13,14 +13,14 @@
   {% if confirmation_text %}
     {% bootstrap_form_errors form type="non_fields" %}
     {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
-  {% else %}
+  {% elif form.contextual_help_fields or form.attributes %}
     {% include "widgets/form_fields.html" with form=form only %}
+  {% else %}
+    {% bootstrap_form form layout="horizontal" %}
   {% endif %}
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-  <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
-    {% firstof view.cancel_url object.get_absolute_url as cancel_url %}
-    {% if cancel_url %}<a class="btn btn-outline-secondary oblivio-action" href="{{ cancel_url }}">Cancel</a>{% endif %}
-    <button class="btn {% if confirmation_text %}btn-danger{% else %}btn-primary{% endif %} oblivio-action" type="submit">{% if confirmation_text %}<span class="bi bi-trash" aria-hidden="true"></span> {% endif %}{% firstof submit_label view.submit_label %}</button>
-  </div>
+  {% firstof view.cancel_url object.get_absolute_url as cancel_url %}
+  {% firstof submit_label view.submit_label as label %}
+  {% include "widgets/form_actions.html" with destructive=confirmation_text cancel_url=cancel_url label=label only %}
 </form>
 {% endblock %}
