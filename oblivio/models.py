@@ -129,6 +129,10 @@ class Resource(models.Model):
 
 
 class Match(models.Model):
+    case = models.ForeignKey(
+        "Case", on_delete=models.SET_NULL, null=True, blank=True, related_name="matches"
+    )
+
     class ValidationStatus(models.TextChoices):
         DISCOVERED = "discovered", "Discovered"
         CONFIRMED_POSITIVE = "confirmed_positive", "Confirmed positive"
@@ -180,3 +184,59 @@ class Match(models.Model):
             and self.resource.profile_id != self.attribute.profile_id
         ):
             raise ValidationError({"attribute": "Select an attribute from the resource's profile."})
+        if self.case_id and self.resource_id and self.case.profile_id != self.resource.profile_id:
+            raise ValidationError({"case": "Select a case from the resource's profile."})
+
+
+class Case(models.Model):
+    profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="cases")
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["profile", "resolved_at"])]
+
+    @property
+    def status(self):
+        return "Resolved" if self.resolved_at else "Open"
+
+    def can_resolve(self):
+        status = Match.ValidationStatus
+        relevant = self.matches.exclude(validation_status=status.CONFIRMED_NEGATIVE)
+        return relevant.exists() and not relevant.filter(resolved_at=None).exists()
+
+
+class Event(models.Model):
+    class Source(models.TextChoices):
+        MANUAL = "manual", "Manual"
+        AUTO = "auto", "Automatic"
+
+    class Type(models.TextChoices):
+        COMMENT = "comment", "Comment"
+        REQUEST = "request_sent", "Request sent"
+        REMINDER = "reminder_sent", "Reminder sent"
+        RESPONSE = "response_received", "Response received"
+        OTHER = "other", "Other"
+        CREATED = "created", "Case created"
+        ATTACHED = "attached", "Match attached"
+        DETACHED = "detached", "Match detached"
+        VALIDATION = "validation", "Validation changed"
+        REMOVED = "removed", "Match marked removed"
+        REOPENED_MATCH = "match_reopened", "Match reopened"
+        RESOLVED = "resolved", "Case resolved"
+        REOPENED = "reopened", "Case reopened"
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="events")
+    event_type = models.CharField(max_length=24, choices=Type.choices)
+    source = models.CharField(max_length=8, choices=Source.choices)
+    comment = models.TextField(blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    occurred_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        indexes = [models.Index(fields=["case", "occurred_at"])]

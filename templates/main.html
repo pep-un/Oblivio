@@ -23,7 +23,7 @@
               <a href="{% url 'oblivio:match-list' %}" {% if route|slice:":6" == "match-" or route|slice:":9" == "resource-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}>Matches</a>
             </li>
             <li class="nav-item">
-              <button type="button" class="nav-link disabled" disabled title="Available in release 0.2">Cases</button>
+              <a href="{% url 'oblivio:case-list' %}" {% if route|slice:":5" == "case-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}>Cases</a>
             </li>
           </ul>
         {% endwith %}

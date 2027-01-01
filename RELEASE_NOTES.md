@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased — OB-07 and OB-08
+
+Cases group matches within a profile and record automatic changes and manual
+actions in an append-only timeline. Back up SQLite before applying migration
+0006. Existing matches remain unassigned. Rolling back this migration loses
+case assignments, cases and all timeline entries.
+
 ## 0.1 — Exposure inventory (release candidate)
 
 This release consolidates OB-01 through OB-06. It is intended for local, manually controlled exposure assessment. No release tag or distribution is implied by these notes.

@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
+from .case_services import record_match_change
 from .models import Match, Profile, ProfileAttribute, Resource
 from .resource_urls import canonicalize_url
 
@@ -137,12 +138,14 @@ def update_resource_matches(
         elif url_changed and requested_status == match.validation_status:
             # An unchanged form value is not a new verification of a new URL.
             requested_status = Match.ValidationStatus.DISCOVERED
+        previous = (match.validation_status, match.is_resolved)
         fields = apply_match_validation(match, requested_status, identity_changed=url_changed)
         if match.notes != row["notes"]:
             match.notes = row["notes"]
             fields.add("notes")
         if fields:
             match.save(update_fields=fields | {"updated_at"})
+            record_match_change(match, previous)
             updated_count += 1
 
     if removed:
@@ -180,8 +183,10 @@ def confirm_discovered_match(*, profile: Profile, match_id: int, revision: str, 
         Match.ValidationStatus.CONFIRMED_POSITIVE, Match.ValidationStatus.CONFIRMED_NEGATIVE,
     ):
         raise ValidationError("Only discovered matches can be confirmed using this action.")
+    previous = (match.validation_status, match.is_resolved)
     fields = apply_match_validation(match, status)
     match.save(update_fields=fields | {"updated_at"})
+    record_match_change(match, previous)
 
 
 @transaction.atomic
@@ -194,6 +199,7 @@ def update_match_resolution(*, profile: Profile, match_id: int, revision: str, a
     if not note:
         raise ValidationError("Enter a note for this action.")
     now = timezone.now()
+    previous = (match.validation_status, match.is_resolved)
     if action == "remove" and not match.is_resolved:
         match.resolved_at = now
         label = "Marked removed"
@@ -206,6 +212,7 @@ def update_match_resolution(*, profile: Profile, match_id: int, revision: str, a
     entry = f"{label} ({now.isoformat(timespec='seconds')}): {note}"
     match.notes = f"{match.notes}\n\n{entry}" if match.notes else entry
     match.save(update_fields=["resolved_at", "notes", "updated_at"])
+    record_match_change(match, previous)
 
 
 @transaction.atomic
