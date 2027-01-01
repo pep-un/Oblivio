@@ -13,13 +13,14 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 - **Verification:** Fresh installation, restart persistence, Django system checks and tests, dependency review, migration consistency.
 - **Status:** Implemented and verified; ready for review. Local runserver, static delivery, SQLite restart persistence, fresh migrations, dependency consistency and all 9 Django tests passed.
 
-### [ ] OB-02 — Authentication and account isolation
+### [x] OB-02 — Authentication and account isolation
 
 - **Depends on:** OB-01.
 - **Scope:** F01 account login/logout, administration and owner-scoping primitives.
 - **Deliverables:** Authentication views, protected navigation, administrator account provisioning, reusable scoped querysets/mixins.
 - **Acceptance:** Valid credentials authenticate; invalid credentials do not; logout ends the session; anonymous access to business screens is redirected; ordinary users cannot access Admin; direct or forged references to another account are denied.
 - **Verification:** Authentication success/failure, logout POST and CSRF, permission boundaries with two independent users, scope tests for each protected view.
+- **Status:** Implemented and verified; ready for review. All 24 tests passed, including same-origin browser form policy, native admin provisioning, authentication, POST/CSRF logout and two-account owner-scope isolation. Local HTTP login/logout verified with runserver. No business models introduced.
 
 ### [ ] OB-03 — Profile and personal data attributes
 

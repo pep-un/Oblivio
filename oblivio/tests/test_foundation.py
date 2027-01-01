@@ -28,14 +28,19 @@ class ModelTests(TestCase):
 
 
 @override_settings(OBLIVIO_SOURCE_URL="https://example.org/source")
-class FoundationViewTests(SimpleTestCase):
+class FoundationViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(username="foundation-test")
+
     def test_page_and_local_stylesheet(self):
+        self.client.force_login(self.user)
         response = self.client.get(reverse("oblivio:foundation"))
         self.assertContains(response, "Corresponding source code")
         self.assertContains(response, "https://example.org/source")
         self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")
         self.assertNotContains(response, "cdn.jsdelivr.net")
-        self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+        self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertIsNotNone(finders.find("vendor/bootstrap/bootstrap.min.css"))
