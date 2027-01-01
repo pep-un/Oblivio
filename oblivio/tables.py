@@ -3,7 +3,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import ProfileAttribute
+from .models import Match, ProfileAttribute
 
 
 class ProfileAttributeTable(tables.Table):
@@ -49,3 +49,34 @@ class ProfileAttributeTable(tables.Table):
             "edit_label": f"Edit {kind}",
             "delete_label": f"Delete {kind}",
         })
+
+
+class MatchTable(tables.Table):
+    row_header = "url"
+    url = tables.Column(
+        accessor="resource__url", verbose_name="URL",
+        attrs={"td": {"class": "fw-normal text-break"}},
+    )
+    hostname = tables.Column(
+        accessor="resource__hostname", verbose_name="Site",
+        attrs={"td": {"class": "text-break"}},
+    )
+    attribute_type = tables.Column(accessor="attribute__kind", verbose_name="Type")
+    validation_status = tables.Column(verbose_name="Validation")
+    removal = tables.Column(verbose_name="Removal", empty_values=())
+
+    class Meta:
+        model = Match
+        fields = ("url", "hostname", "attribute_type", "validation_status", "removal")
+        orderable = False
+        empty_text = "No matches yet."
+
+    def render_attribute_type(self, record):
+        return record.attribute.get_kind_display()
+
+    def render_removal(self, record):
+        if record.is_resolved:
+            return "Removed"
+        if record.validation_status == Match.ValidationStatus.CONFIRMED_POSITIVE:
+            return "Not removed"
+        return "Not applicable"

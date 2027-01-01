@@ -13,7 +13,7 @@
   {% if user.is_authenticated %}
     <header class="bg-body border-bottom">
       <nav class="container d-flex flex-wrap align-items-center gap-3 py-3" aria-label="Main navigation">
-        <a class="navbar-brand fw-semibold me-auto" href="{% url 'oblivio:foundation' %}">Oblivio</a>
+        <a class="navbar-brand fw-semibold me-auto" href="{% url 'oblivio:match-list' %}">Oblivio</a>
         <details class="position-relative ms-auto">
           <summary class="d-flex align-items-center gap-2 rounded focus-ring" style="cursor: pointer">
             <span class="rounded-circle bg-primary-subtle text-primary-emphasis d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0" style="width: 2rem; height: 2rem" aria-hidden="true">{{ user.get_username|slice:":1"|upper }}</span>

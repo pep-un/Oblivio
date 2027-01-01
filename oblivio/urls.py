@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     FoundationView,
     MatchCreateView,
+    MatchListView,
     ProfileAttributeCreateView,
     ProfileAttributeDeleteView,
     ProfileAttributeUpdateView,
@@ -15,6 +16,7 @@ app_name = "oblivio"
 
 urlpatterns = [
     path("", FoundationView.as_view(), name="foundation"),
+    path("matches/", MatchListView.as_view(), name="match-list"),
     path("matches/new/", MatchCreateView.as_view(), name="match-create"),
     path("profile/", ProfileView.as_view(), name="profile"),
     path("profile/edit/", ProfileUpdateView.as_view(), name="profile-edit"),

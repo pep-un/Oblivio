@@ -34,17 +34,17 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 ### [x] OB-04 — Resource and checkbox-based match creation
 
 - **Depends on:** OB-03.
-- **Scope:** F02 core Resource/Match models and manual multi-attribute creation.
-- **Deliverables:** Models/migrations, URL normalization, server-rendered checkbox form, transactional creation service.
-- **Acceptance:** One URL plus three selected attributes creates one Resource and three discovered Matches; only active current-profile attributes appear; repeat submission creates no duplicates or changes existing validation/notes; invalid URL, empty/foreign/inactive selections and partial failure create nothing; no remote fetching.
-- **Verification:** Canonical URL variants, multiple same-type attributes, form rendering without scripting, POST tampering, duplicate submissions, rollback, uniqueness constraints and network-disabled execution.
-- **Status:** Implemented; automated checks passed, visual review pending. All 84 Django tests passed. Migration 0005 adds only Resource and Match; a fresh SQLite database and an OB-03 database with an existing account, profile and labeled attribute were verified. The manual add screen reuses the main template and shared form widget, validates active current-profile checkbox choices on POST, creates matches atomically without network access, and reports created/existing counts. Duplicate submissions preserve existing notes and validation. Linked attributes cannot change identity, and deletion confirmations explain cascading match deletion. Match inventory, filters and review actions remain OB-05; no later-release model is introduced.
+- **Scope:** F02 core Resource/Match models, manual multi-attribute creation and a basic read-only inventory.
+- **Deliverables:** Models/migrations, URL normalization, server-rendered checkbox form, transactional creation service and a paginated django-tables2 list.
+- **Acceptance:** One URL plus three selected attributes creates one Resource and three discovered Matches; only active current-profile attributes appear; repeat submission creates no duplicates or changes existing validation/notes; invalid URL, empty/foreign/inactive selections and partial failure create nothing; no remote fetching. Login and the root route lead to the match list; a successful submission or Cancel returns there. The read-only list displays URL, site, attribute type, validation and removal state without raw attribute values or notes, is scoped to the current profile, and has bounded, stable pagination.
+- **Verification:** Canonical URL variants, multiple same-type attributes, form rendering without scripting, POST tampering, duplicate submissions, rollback, uniqueness constraints, network-disabled execution, list isolation and escaping, pagination, status display and navigation.
+- **Status:** Implemented; automated checks passed, visual review pending. All 92 Django tests passed. Migration 0005 adds only Resource and Match; a fresh SQLite database and an OB-03 database with an existing account, profile and labeled attribute were verified. The manual add screen reuses the main template and shared form widget, validates active current-profile checkbox choices on POST, creates matches atomically without network access, and reports created/existing counts. Duplicate submissions preserve existing notes and validation. Linked attributes cannot change identity, and deletion confirmations explain cascading match deletion. A read-only inventory at /matches/ uses the existing main and table widget, with fixed 25-row pagination, newest first, an Add matches action and no raw attribute values. Login and root navigation lead to the inventory; creation and cancellation return to it. Filters, details and review actions remain OB-05; no later-release model is introduced.
 
 ### [ ] OB-05 — Match management
 
 - **Depends on:** OB-04.
 - **Scope:** F02 review, validation, resolution and deletion.
-- **Deliverables:** Paginated list, filters, details, notes form, transition services and deletion confirmation.
+- **Deliverables:** Extend the OB-04 paginated list with filters, details, notes form, transition services and deletion confirmation.
 - **Acceptance:** All allowed validation transitions work; negative is distinct from removed; only positive matches may resolve; reopening clears resolution; notes required for manual resolution/reopening; referenced attributes cannot be overwritten; deleting a match does not affect unrelated data.
 - **Verification:** State transition matrix, invalid transitions, reference protection, list/detail filtering, cross-user access, escaping, deletion cascades.
 

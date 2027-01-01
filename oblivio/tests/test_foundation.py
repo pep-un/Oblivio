@@ -37,9 +37,10 @@ class FoundationViewTests(TestCase):
 
     def test_page_and_local_stylesheet(self):
         self.client.force_login(self.user)
-        response = self.client.get(reverse("oblivio:foundation"))
+        response = self.client.get(reverse("oblivio:foundation"), follow=True)
         self.assertTemplateUsed(response, "main.html")
-        self.assertTemplateUsed(response, "pages/foundation.html")
+        self.assertTemplateUsed(response, "pages/matches.html")
+        self.assertEqual(response.redirect_chain, [(reverse("oblivio:match-list"), 302)])
         self.assertContains(response, "Corresponding source code")
         self.assertContains(response, "https://example.org/source")
         self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")

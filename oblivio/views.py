@@ -6,25 +6,20 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.http import Http404, HttpResponseNotAllowed
 from django.urls import reverse_lazy
 from django.utils.functional import cached_property
-from django.views.generic import CreateView, DeleteView, FormView, TemplateView, UpdateView
+from django.views.generic import CreateView, DeleteView, FormView, RedirectView, UpdateView
+from django_tables2 import SingleTableView
 
 from .filters import ProfileAttributeFilter
 from .forms import MatchCreateForm, ProfileAttributeForm, ProfileForm
 from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
-from .models import Profile, ProfileAttribute
+from .models import Match, Profile, ProfileAttribute
 from .services import create_matches
-from .tables import ProfileAttributeTable
+from .tables import MatchTable, ProfileAttributeTable
 
 
-class FoundationView(LoginRequiredMixin, TemplateView):
-    template_name = "main.html"
-
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(
-            content_template="pages/foundation.html",
-            source_url=settings.OBLIVIO_SOURCE_URL,
-            **kwargs,
-        )
+class FoundationView(LoginRequiredMixin, RedirectView):
+    http_method_names = ["get", "head", "options"]
+    pattern_name = "oblivio:match-list"
 
 
 def get_current_profile(user):
@@ -194,12 +189,50 @@ class ProfileAttributeDeleteView(ProfileAttributeObjectMixin, FormPageMixin, Del
         )
 
 
+class MatchListView(OwnerScopedQuerySetMixin, SingleTableView):
+    model = Match
+    owner_lookup = "resource__profile__owner_id"
+    template_name = "main.html"
+    table_class = MatchTable
+
+    @cached_property
+    def profile(self):
+        return get_current_profile(self.request.user)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.profile is None:
+            return queryset.none()
+        return queryset.filter(
+            resource__profile=self.profile, attribute__profile=self.profile
+        ).select_related("resource", "attribute").order_by("-created_at", "-pk")
+
+    def get_table(self, **kwargs):
+        # Keep the page size fixed; django-tables2's default RequestConfig also
+        # accepts an unbounded per_page query parameter.
+        table = self.get_table_class()(data=self.get_table_data(), **kwargs)
+        table.paginate(per_page=25)
+        table.page = table.paginator.get_page(self.request.GET.get("page"))
+        return table
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            content_template="pages/matches.html",
+            page_title="Matches",
+            page_wide=True,
+            page_compact=True,
+            profile=self.profile,
+            source_url=settings.OBLIVIO_SOURCE_URL,
+            **kwargs,
+        )
+
+
 class MatchCreateView(LoginRequiredMixin, FormPageMixin, FormView):
     http_method_names = ["get", "post", "head", "options"]
     form_class = MatchCreateForm
     page_heading = "Add matches"
     submit_label = "Add matches"
-    cancel_url = success_url = reverse_lazy("oblivio:foundation")
+    cancel_url = success_url = reverse_lazy("oblivio:match-list")
 
     @cached_property
     def profile(self):
