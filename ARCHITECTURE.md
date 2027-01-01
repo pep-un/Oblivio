@@ -146,7 +146,7 @@ After successful validation, a service receives the profile, canonical URL and v
 | 0.4 | /search/ (preview, confirm, results and import selection). |
 | 0.5 | /profiles/ CRUD and explicit profile switching; /external-accounts/ CRUD. |
 
-Use standard forms and auto-escaped templates. Root redirects to the match inventory. No network request is performed by the application before 0.3. No mutation via GET. Administration is restricted to trusted operators; do not expose unrestricted business models to ordinary users through Admin.
+Use standard forms and auto-escaped templates. Application forms use a consistent responsive Bootstrap grid with aligned labels and fields, stacking labels above inputs on narrow screens. Full-page form actions are left-aligned below the fields, with the primary action first and a secondary outlined Cancel link where applicable. Group adjacent compact row actions with Bootstrap button groups; icons inherit the foreground color of their controls using local SVG masks. Root redirects to the match inventory. No network request is performed by the application before 0.3. No mutation via GET. Administration is restricted to trusted operators; do not expose unrestricted business models to ordinary users through Admin.
 
 ### Correspondence pipeline (0.2+)
 

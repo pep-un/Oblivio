@@ -267,8 +267,33 @@ class AttributeTests(TestCase):
         self.assertNotContains(response, self.foreign.value)
         self.assertContains(response, 'aria-label="Edit City"')
         self.assertContains(response, 'aria-label="Delete City"')
-        for icon in ("pencil", "trash", "plus-lg"):
-            self.assertContains(response, f"/static/vendor/bootstrap-icons/{icon}.svg")
+        self.assertNotContains(response, "Personal information")
+        self.assertContains(response, 'class="btn-group btn-group-sm"', count=2)
+        for icon in ("pencil", "trash", "plus"):
+            self.assertContains(response, f'class="oblivio-icon icon-{icon}"')
+        self.assertContains(response, "/static/oblivio.css")
+
+    def test_attribute_forms_share_aligned_fields_and_button_order(self):
+        for url in (reverse("oblivio:attribute-create"),
+                    reverse("oblivio:attribute-edit", args=[self.own.pk])):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'class="col-sm-4 col-form-label"', count=3)
+                for widget_class in ("form-control", "form-select", "form-check-input"):
+                    self.assertContains(response, f'class="{widget_class}"')
+                self.assertContains(response, 'class="btn btn-outline-secondary"')
+                body = response.content.decode()
+                self.assertLess(body.index('>Save</button>'), body.index('>Cancel</a>'))
+
+    def test_confirmation_forms_style_cancel_and_inherit_icon_color(self):
+        for url in (reverse("oblivio:profile-delete"),
+                    reverse("oblivio:attribute-delete", args=[self.own.pk])):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'class="btn btn-danger"')
+                self.assertContains(response, 'class="oblivio-icon icon-trash"')
+                self.assertContains(response, 'class="btn btn-outline-secondary"')
+                self.assertNotContains(response, 'class="btn btn-link"')
 
     def test_attribute_fields_have_no_optional_label(self):
         response = self.client.get(reverse("oblivio:attribute-create"))

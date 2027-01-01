@@ -30,6 +30,8 @@ class AuthenticationTests(TestCase):
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertContains(response, 'class="col-sm-4 col-form-label"', count=2)
+        self.assertContains(response, 'class="form-control"', count=2)
 
     def test_valid_credentials_authenticate_only_the_account(self):
         response = self.client.post(

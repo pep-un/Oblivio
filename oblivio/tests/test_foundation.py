@@ -45,6 +45,14 @@ class FoundationViewTests(TestCase):
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertIsNotNone(finders.find("vendor/bootstrap/bootstrap.min.css"))
 
+    def test_icon_styles_use_local_masks_and_current_color(self):
+        css_path = finders.find("oblivio.css")
+        self.assertIsNotNone(css_path)
+        css = Path(css_path).read_text()
+        self.assertIn("background-color: currentColor", css)
+        for name in ("pencil", "trash", "plus-lg"):
+            self.assertIn(f'mask-image: url("vendor/bootstrap-icons/{name}.svg")', css)
+
     def test_local_bootstrap_icons_and_license(self):
         for name in ("pencil.svg", "trash.svg", "plus-lg.svg", "chevron-down.svg", "LICENSE"):
             self.assertIsNotNone(finders.find(f"vendor/bootstrap-icons/{name}"))

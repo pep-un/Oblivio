@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% load static %}
 
 {% block title %}Delete attribute | Oblivio{% endblock %}
 
@@ -8,7 +7,9 @@
   <p>Delete the {{ object.get_kind_display }} attribute “{{ object.value }}”? This cannot be undone.</p>
   <form method="post">
     {% csrf_token %}
-    <button class="btn btn-danger" type="submit"><img src="{% static 'vendor/bootstrap-icons/trash.svg' %}" width="16" height="16" alt=""> Delete attribute</button>
-    <a class="btn btn-link" href="{% url 'oblivio:profile' %}">Cancel</a>
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      <button class="btn btn-danger" type="submit"><span class="oblivio-icon icon-trash" aria-hidden="true"></span> Delete attribute</button>
+      <a class="btn btn-outline-secondary" href="{% url 'oblivio:profile' %}">Cancel</a>
+    </div>
   </form>
 {% endblock %}

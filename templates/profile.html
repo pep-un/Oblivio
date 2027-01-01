@@ -1,23 +1,20 @@
 {% extends "base.html" %}
-{% load static %}
 
 {% block title %}Profile | Oblivio{% endblock %}
 {% block main_spacing %}py-4{% endblock %}
-{% block content_layout %}mx-auto{% endblock %}
-{% block content_width %}72rem{% endblock %}
+{% block content_layout %}{% if profile %}mx-auto{% else %}mx-auto bg-body border rounded-3 p-4 p-md-5{% endif %}{% endblock %}
+{% block content_width %}{% if profile %}72rem{% else %}42rem{% endif %}{% endblock %}
 
 {% block content %}
   {% if profile %}
-    <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
-      <h1 class="h3 mb-0 text-break">Profile {{ profile.display_name }}</h1>
-      <a class="btn btn-outline-secondary btn-sm" href="{% url 'oblivio:profile-edit' %}">
-        <img src="{% static 'vendor/bootstrap-icons/pencil.svg' %}" width="16" height="16" alt=""> Edit name
-      </a>
-    </div>
-
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-      <h2 class="h5 mb-0">Personal information</h2>
-      <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:attribute-create' %}"><img src="{% static 'vendor/bootstrap-icons/plus-lg.svg' %}" width="16" height="16" alt=""> Add attribute</a>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <h1 class="h3 mb-0 text-break">Profile {{ profile.display_name }}</h1>
+        <a class="btn btn-outline-secondary btn-sm" href="{% url 'oblivio:profile-edit' %}">
+          <span class="oblivio-icon icon-pencil" aria-hidden="true"></span> Edit name
+        </a>
+      </div>
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:attribute-create' %}"><span class="oblivio-icon icon-plus" aria-hidden="true"></span> Add attribute</a>
     </div>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle">
@@ -36,8 +33,10 @@
               <td class="text-break">{{ attribute.value }}</td>
               <td>{% if attribute.active %}Active{% else %}<span class="text-secondary">Inactive</span>{% endif %}</td>
               <td class="text-end text-nowrap">
-                <a class="btn btn-sm btn-light border" href="{% url 'oblivio:attribute-edit' attribute.pk %}" aria-label="Edit {{ attribute.get_kind_display }}" title="Edit"><img src="{% static 'vendor/bootstrap-icons/pencil.svg' %}" width="16" height="16" alt=""></a>
-                <a class="btn btn-sm btn-light border" href="{% url 'oblivio:attribute-delete' attribute.pk %}" aria-label="Delete {{ attribute.get_kind_display }}" title="Delete"><img src="{% static 'vendor/bootstrap-icons/trash.svg' %}" width="16" height="16" alt=""></a>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Attribute actions">
+                  <a class="btn btn-outline-secondary" href="{% url 'oblivio:attribute-edit' attribute.pk %}" aria-label="Edit {{ attribute.get_kind_display }}" title="Edit"><span class="oblivio-icon icon-pencil" aria-hidden="true"></span></a>
+                  <a class="btn btn-outline-secondary" href="{% url 'oblivio:attribute-delete' attribute.pk %}" aria-label="Delete {{ attribute.get_kind_display }}" title="Delete"><span class="oblivio-icon icon-trash" aria-hidden="true"></span></a>
+                </div>
               </td>
             </tr>
           {% empty %}
@@ -46,13 +45,15 @@
         </tbody>
       </table>
     </div>
-    <a class="btn btn-outline-danger btn-sm mt-2" href="{% url 'oblivio:profile-delete' %}"><img src="{% static 'vendor/bootstrap-icons/trash.svg' %}" width="16" height="16" alt=""> Delete profile</a>
+    <a class="btn btn-outline-danger btn-sm mt-2" href="{% url 'oblivio:profile-delete' %}"><span class="oblivio-icon icon-trash" aria-hidden="true"></span> Delete profile</a>
   {% else %}
     <h1 class="h3 mb-3">Create your profile</h1>
     <form method="post">
       {% csrf_token %}
-      {{ form.as_p }}
-      <button class="btn btn-primary btn-sm" type="submit">Create profile</button>
+      {% include "includes/form_fields.html" %}
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        <button class="btn btn-primary" type="submit">Create profile</button>
+      </div>
     </form>
   {% endif %}
 {% endblock %}

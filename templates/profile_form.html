@@ -6,8 +6,10 @@
   <h1 class="h3 mb-3">Edit profile name</h1>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button class="btn btn-primary btn-sm" type="submit">Save</button>
-    <a class="btn btn-link btn-sm" href="{% url 'oblivio:profile' %}">Cancel</a>
+    {% include "includes/form_fields.html" %}
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      <button class="btn btn-primary" type="submit">Save</button>
+      <a class="btn btn-outline-secondary" href="{% url 'oblivio:profile' %}">Cancel</a>
+    </div>
   </form>
 {% endblock %}
