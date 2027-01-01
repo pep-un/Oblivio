@@ -30,6 +30,11 @@ class FormPageMixin:
     submit_label = "Save"
 
 
+class FoundationView(LoginRequiredMixin, RedirectView):
+    http_method_names = ["get", "head", "options"]
+    pattern_name = "oblivio:match-list"
+
+
 class ProfileAccessMixin(LoginRequiredMixin):
     require_profile = True
 
