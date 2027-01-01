@@ -4,8 +4,13 @@
     max-inline-size: 100%;
 }
 
-.btn-group-sm > .btn {
-    inline-size: 2rem;
+.validation-thumbs > .btn {
+    block-size: 1.75em;
+    aspect-ratio: 1 / 1;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .label-help {

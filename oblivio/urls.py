@@ -15,6 +15,7 @@ from .views import (
     ProfileDeleteView,
     ProfileUpdateView,
     ProfileView,
+    ResourceDetailView,
     ResourceEditView,
 )
 
@@ -29,6 +30,7 @@ urlpatterns = [
     path("matches/<int:pk>/resolution/", MatchResolutionView.as_view(), name="match-resolution"),
     path("matches/<int:pk>/delete/", MatchDeleteView.as_view(), name="match-delete"),
     path("matches/<int:pk>/edit/", MatchEditRedirectView.as_view(), name="match-edit"),
+    path("resources/<int:pk>/", ResourceDetailView.as_view(), name="resource-detail"),
     path("resources/<int:pk>/edit/", ResourceEditView.as_view(), name="resource-edit"),
     path("profile/", ProfileView.as_view(), name="profile"),
     path("profile/edit/", ProfileUpdateView.as_view(), name="profile-edit"),

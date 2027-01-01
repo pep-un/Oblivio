@@ -1,34 +1,53 @@
-<h1 class="h3 mb-4">Match details</h1>
-<dl class="row mb-0">
-  <dt class="col-sm-4">URL</dt>
-  <dd class="col-sm-8 text-break">{{ match.resource.url }}</dd>
-  <dt class="col-sm-4">Site</dt>
-  <dd class="col-sm-8 text-break">{{ match.resource.hostname }}</dd>
-  <dt class="col-sm-4">Type</dt>
-  <dd class="col-sm-8">{{ match.attribute.get_kind_display }}</dd>
-  <dt class="col-sm-4">Value</dt>
-  <dd class="col-sm-8 text-break">{{ match.attribute.value }}</dd>
-  {% if match.attribute.label %}
-    <dt class="col-sm-4">Label</dt>
-    <dd class="col-sm-8 text-break">{{ match.attribute.label }}</dd>
-  {% endif %}
-  <dt class="col-sm-4">Validation</dt>
-  <dd class="col-sm-8">{{ match.get_validation_status_display }}{% if match.validation_at %} ({{ match.validation_at }}){% endif %}</dd>
-  <dt class="col-sm-4">Removal</dt>
-  <dd class="col-sm-8">{{ match.get_removal_display }}{% if match.resolved_at %} ({{ match.resolved_at }}){% endif %}</dd>
-  <dt class="col-sm-4">Notes</dt>
-  <dd class="col-sm-8 text-break">{% if match.notes %}{{ match.notes|linebreaksbr }}{% else %}—{% endif %}</dd>
-</dl>
-<div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
-  <a class="btn btn-outline-secondary oblivio-action" href="{% url 'oblivio:match-list' %}">Back to matches</a>
-  <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:resource-edit' match.resource_id %}"><span class="bi bi-pencil" aria-hidden="true"></span> Edit matches</a>
-  {% if match.validation_status == "confirmed_positive" and not match.is_resolved %}
-    <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:match-resolution' match.pk %}"><span class="bi bi-check-circle" aria-hidden="true"></span> Mark removed</a>
-  {% else %}
-    <button type="button" class="btn btn-outline-primary oblivio-action" disabled><span class="bi bi-check-circle" aria-hidden="true"></span> Mark removed</button>
-  {% endif %}
-  {% if match.is_resolved %}
-    <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:match-resolution' match.pk %}"><span class="bi bi-arrow-counterclockwise" aria-hidden="true"></span> Reopen</a>
-  {% endif %}
-  <a class="btn btn-outline-danger oblivio-action" href="{% url 'oblivio:match-delete' match.pk %}"><span class="bi bi-trash" aria-hidden="true"></span> Delete match</a>
-</div>
+{% include "widgets/resource_header.html" with editing=False %}
+<section class="card">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h2 class="h5 mb-1">Associated personal data</h2>
+        <div class="text-secondary small">Each row is a match for this resource.</div>
+      </div>
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:resource-edit' resource.pk %}">Manage matches and bulk actions</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr>
+          <th scope="col">Personal data</th>
+          <th scope="col">Validation</th>
+          <th scope="col">Removal</th>
+          <th scope="col">Notes</th>
+          <th scope="col" class="text-end">Actions</th>
+        </tr></thead>
+        <tbody>
+          {% for item in validation_rows %}
+            {% with record=item.match %}
+              <tr>
+                <th scope="row" class="fw-normal text-break">
+                  <div>{{ record.attribute.get_kind_display }}{% if record.attribute.label %} ({{ record.attribute.label }}){% endif %}</div>
+                  <div class="text-secondary small">{{ record.attribute.value }}</div>
+                  {% if not record.attribute.active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
+                </th>
+                <td class="text-nowrap">
+                  {% include "widgets/match_validation.html" with record=record revision=item.revision %}
+                  {% if record.validation_at %}<div class="text-secondary small">{{ record.validation_at }}</div>{% endif %}
+                </td>
+                <td class="text-nowrap">
+                  {{ record.get_removal_display }}
+                  {% if record.resolved_at %}<div class="text-secondary small">{{ record.resolved_at }}</div>{% endif %}
+                </td>
+                <td class="text-break">{% if record.notes %}{{ record.notes|linebreaksbr }}{% else %}—{% endif %}</td>
+                <td class="text-end text-nowrap">
+                  {% if record.validation_status == "confirmed_positive" %}
+                    <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:match-resolution' record.pk %}">{% if record.is_resolved %}Reopen{% else %}Mark removed{% endif %}</a>
+                  {% endif %}
+                  <a class="btn btn-outline-danger btn-sm" href="{% url 'oblivio:match-delete' record.pk %}" aria-label="Delete match">Delete</a>
+                </td>
+              </tr>
+            {% endwith %}
+          {% empty %}
+            <tr><td colspan="5" class="text-secondary">No matches associated with this resource.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
