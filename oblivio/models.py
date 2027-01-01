@@ -313,17 +313,12 @@ class Match(TimestampedModel):
         return self.validation_status == self.ValidationStatus.DISCOVERED
 
     @property
-    def is_positive(self):
-        return self.validation_status == self.ValidationStatus.CONFIRMED_POSITIVE
-
-    @property
-    def can_resolve(self):
-        return self.is_positive and not self.is_resolved
+    def resolution_action(self):
+        if self.validation_status == self.ValidationStatus.CONFIRMED_POSITIVE:
+            return "reopen" if self.is_resolved else "remove"
 
     def get_removal_display(self):
-        if self.is_resolved:
-            return "Removed"
-        return "Not removed" if self.is_positive else "Not applicable"
+        return {"reopen": "Removed", "remove": "Not removed"}.get(self.resolution_action, "Not applicable")
 
     @property
     def revision(self):
@@ -360,13 +355,11 @@ class Match(TimestampedModel):
     def update_resolution(self, *, profile: Profile, revision: str, action: str, note: str):
         """Mark a confirmed positive match removed or reopen it, with a required note."""
         self._lock_for_review(profile, revision)
-        if not self.is_positive:
-            raise ValidationError("Only confirmed positive matches may be marked removed or reopened.")
         note = note.strip()
         if not note:
             raise ValidationError("Enter a note for this action.")
         now = timezone.now()
-        if action != ("reopen" if self.is_resolved else "remove"):
+        if not action or action != self.resolution_action:
             raise ValidationError("This resolution action is not available for the current match state.")
         self.resolved_at = now if action == "remove" else None
         label = "Marked removed" if self.is_resolved else "Reopened"

@@ -186,10 +186,9 @@ class MatchResolutionView(MatchWriteMixin, MatchQuerySetMixin, UpdateView):
         return super().get_queryset().filter(validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
 
     def get_initial(self):
-        if self.object.is_resolved:
-            action, self.page_heading, self.submit_label = "reopen", "Reopen match", "Reopen"
-        else:
-            action, self.page_heading, self.submit_label = "remove", "Mark match removed", "Mark removed"
+        action = self.object.resolution_action
+        self.page_heading = "Reopen match" if action == "reopen" else "Mark match removed"
+        self.submit_label = dict(self.form_class.base_fields["action"].choices)[action]
         return {"action": action, "revision": self.object.revision}
 
     def save_matches(self, form):

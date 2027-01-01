@@ -1,9 +1,9 @@
-{% if match.can_resolve %}
+{% if match.resolution_action == "remove" %}
   <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:match-resolution' match.pk %}">Mark removed</a>
 {% else %}
   <button type="button" class="btn btn-outline-primary btn-sm" disabled>Mark removed</button>
 {% endif %}
-{% if match.is_resolved %}
+{% if match.resolution_action == "reopen" %}
   <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:match-resolution' match.pk %}">Reopen</a>
 {% endif %}
 <a class="btn btn-outline-danger btn-sm" href="{% url 'oblivio:match-delete' match.pk %}" aria-label="Delete match">Delete</a>
