@@ -7,17 +7,17 @@ from .models import Match, ProfileAttribute
 
 class InventoryFilter(django_filters.FilterSet):
     @property
-    def qs(self):
-        if self.is_bound and not self.is_valid():
-            return self.queryset.none()
-        return super().qs
-
-    @property
     def has_filters(self):
         return self.is_bound and (not self.is_valid() or self.form.has_changed())
 
 
 class ProfileAttributeFilter(InventoryFilter):
+    @property
+    def qs(self):
+        if self.is_bound and not self.is_valid():
+            return self.queryset.none()
+        return super().qs
+
     kind = django_filters.ChoiceFilter(
         label="Type",
         choices=ProfileAttribute.Kind.choices,

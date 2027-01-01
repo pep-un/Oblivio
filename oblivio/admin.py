@@ -1,4 +1,3 @@
-from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
@@ -7,22 +6,14 @@ from .models import Profile, ProfileAttribute, User
 admin.site.register(User, UserAdmin)
 
 
-class ProfileAdminForm(forms.ModelForm):
-    class Meta:
-        model = Profile
-        fields = "__all__"
-
-    def clean_owner(self):
-        owner = self.cleaned_data["owner"]
-        if Profile.objects.filter(owner=owner).exclude(pk=self.instance.pk).exists():
-            raise forms.ValidationError("This account already has a profile.")
-        return owner
-
-
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
-    form = ProfileAdminForm
     list_display = ["display_name", "owner"]
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "owner":
+            kwargs["queryset"] = User.objects.filter(profiles__isnull=True)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def get_readonly_fields(self, request, obj=None):
         return ("owner",) if obj else ()

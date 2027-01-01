@@ -3,7 +3,7 @@
 {% for field in form %}
   {% if field.is_hidden %}
     {{ field }}{{ field.errors }}
-  {% elif field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}
+  {% elif field.use_fieldset %}
     <fieldset class="row mb-3">
       <legend class="col-sm-4 col-form-label">{{ field.label }}</legend>
       <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}</div>
@@ -11,7 +11,7 @@
   {% elif field.field.widget.input_type == "checkbox" or field.name in form.contextual_help_fields %}
     <div class="row mb-3">
       <div class="col-sm-4 col-form-label">
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field.label_tag }}
         {% if field.name in form.contextual_help_fields %}
           <details class="d-inline-block position-relative">
             <summary class="label-help rounded-circle border text-secondary" aria-label="Help for {{ field.label }}" title="{{ field.help_text }}">?</summary>

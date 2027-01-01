@@ -1,11 +1,8 @@
 from django.contrib.auth import SESSION_KEY, get_user_model
-from django.core.exceptions import ImproperlyConfigured
-from django.http import HttpResponse
-from django.test import Client, TestCase, override_settings
-from django.urls import include, path, reverse
-from django.views.generic import DetailView, UpdateView
+from django.test import Client, TestCase
+from django.urls import reverse
 
-from oblivio.mixins import OwnerScopedQuerySetMixin
+from .helpers import create_owner
 
 User = get_user_model()
 
@@ -197,64 +194,40 @@ class AdministrationTests(TestCase):
         )
 
 
-# Test-only views exercise the reusable owner scope before business models exist.
-class ScopedDetail(OwnerScopedQuerySetMixin, DetailView):
-    model = User
-    owner_lookup = "pk"
-
-    def render_to_response(self, context, **response_kwargs):
-        return HttpResponse(self.object.get_username())
-
-
-class ScopedUpdate(OwnerScopedQuerySetMixin, UpdateView):
-    model = User
-    owner_lookup = "pk"
-    fields = ["first_name"]
-    success_url = "/"
-
-
-urlpatterns = [
-    path("_test/accounts/<int:pk>/", ScopedDetail.as_view(), name="test-scoped-detail"),
-    path("_test/accounts/<int:pk>/edit/", ScopedUpdate.as_view(), name="test-scoped-update"),
-    path("", include("config.urls")),
-]
-
-
-@override_settings(ROOT_URLCONF=__name__)
 class OwnerScopeTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.alice = User.objects.create_user(username="scope-alice", first_name="Alice")
-        cls.bob = User.objects.create_user(username="scope-bob", first_name="Bob")
+        cls.alice, alice_profile = create_owner("scope-alice", "Alice")
+        cls.bob, bob_profile = create_owner("scope-bob", "Bob")
+        cls.first = alice_profile.attributes.create(kind="alias", value="Alice")
+        cls.second = bob_profile.attributes.create(kind="alias", value="Bob")
+
+    def edit_url(self, attribute):
+        return reverse("oblivio:attribute-edit", args=[attribute.pk])
 
     def test_each_user_can_access_only_their_own_object(self):
-        for current, other in ((self.alice, self.bob), (self.bob, self.alice)):
-            with self.subTest(current=current.username):
-                self.client.force_login(current)
-                own = reverse("test-scoped-detail", args=[current.pk])
-                foreign = reverse("test-scoped-detail", args=[other.pk])
-                self.assertContains(self.client.get(own), current.username)
-                self.assertEqual(self.client.get(foreign).status_code, 404)
+        for user, own, other in ((self.alice, self.first, self.second), (self.bob, self.second, self.first)):
+            with self.subTest(user=user):
+                self.client.force_login(user)
+                self.assertContains(self.client.get(self.edit_url(own)), own.value)
+                self.assertEqual(self.client.get(self.edit_url(other)).status_code, 404)
 
     def test_forged_target_cannot_mutate_another_account(self):
         self.client.force_login(self.alice)
-        foreign = reverse("test-scoped-update", args=[self.bob.pk])
-        self.assertEqual(self.client.post(foreign, {"first_name": "Tampered"}).status_code, 404)
-        self.bob.refresh_from_db()
-        self.assertEqual(self.bob.first_name, "Bob")
-        own = reverse("test-scoped-update", args=[self.alice.pk])
-        response = self.client.post(own, {"first_name": "Updated", "owner_id": self.bob.pk})
-        self.assertEqual(response.status_code, 302)
-        self.alice.refresh_from_db()
-        self.bob.refresh_from_db()
-        self.assertEqual(self.alice.first_name, "Updated")
-        self.assertEqual(self.bob.first_name, "Bob")
+        payload = {"kind": "alias", "value": "Updated", "profile": self.second.profile_id}
+        self.assertEqual(self.client.post(self.edit_url(self.second), payload).status_code, 404)
+        self.assertRedirects(self.client.post(self.edit_url(self.first), payload), reverse("oblivio:profile"))
+        self.first.refresh_from_db()
+        self.second.refresh_from_db()
+        self.assertEqual(self.first.value, "Updated")
+        self.assertEqual(self.first.profile.owner, self.alice)
+        self.assertEqual(self.second.value, "Bob")
 
     def test_anonymous_access_to_scoped_view_is_redirected(self):
-        url = reverse("test-scoped-detail", args=[self.alice.pk])
+        url = reverse("oblivio:attribute-edit", args=[self.first.pk])
         self.assertRedirects(self.client.get(url), reverse("login") + "?next=" + url)
 
-    def test_missing_owner_lookup_fails_closed(self):
-        view = OwnerScopedQuerySetMixin()
-        with self.assertRaises(ImproperlyConfigured):
-            view.get_queryset()
+    def test_missing_profile_fails_closed(self):
+        self.client.force_login(User.objects.create_user(username="no-profile"))
+        self.assertEqual(self.client.get(self.edit_url(self.first)).status_code, 404)
+        self.assertEqual(self.client.post(self.edit_url(self.first), {"value": "Changed"}).status_code, 404)

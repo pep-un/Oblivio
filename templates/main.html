@@ -1,4 +1,4 @@
-{% load static %}
+{% load static django_bootstrap5 %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -49,7 +49,9 @@
   {% endif %}
   <main class="container-fluid col-12 col-lg-10 mx-auto {% block spacing %}py-4{% endblock %}">
     <article class="w-100{% block panel %}{% endblock %}">
-      {% if messages %}{% for message in messages %}<div class="alert {% if message.level == DEFAULT_MESSAGE_LEVELS.ERROR %}alert-danger{% else %}alert-success{% endif %}" role="status">{{ message }}</div>{% endfor %}{% endif %}
+      {% for message in messages %}
+        <div class="alert alert-{{ message|bootstrap_message_alert_type }}" role="status">{{ message }}</div>
+      {% endfor %}
       {% block content %}{% if content_template %}{% include content_template %}{% endif %}{% endblock %}
       {% if source_url %}
         <footer class="mt-4">

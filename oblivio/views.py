@@ -10,15 +10,16 @@ from django.urls import reverse, reverse_lazy
 from django.utils.functional import cached_property
 from django.views.generic import CreateView, DeleteView, DetailView, FormView, RedirectView, UpdateView, View
 from django.views.generic.detail import SingleObjectMixin
-from django_tables2 import SingleTableView
+from django_filters.views import FilterView
+from django_tables2 import SingleTableMixin
 
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
     MatchCreateForm, MatchQuickValidationForm, MatchResolutionForm, MatchRevisionForm,
     ProfileAttributeForm, ResourceEditForm,
 )
-from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
-from .models import Match, Profile, ProfileAttribute, Resource
+from .mixins import FormPageMixin
+from .models import Match, Profile, ProfileAttribute
 from .services import (
     confirm_discovered_match, create_matches, delete_match, resource_revision,
     update_match_resolution,
@@ -34,7 +35,7 @@ class FoundationView(LoginRequiredMixin, RedirectView):
 def get_current_profile(user):
     """Resolve the sole profile for the authenticated account."""
     try:
-        return Profile.objects.get(owner=user)
+        return user.profiles.get()
     except Profile.DoesNotExist:
         return None
     except Profile.MultipleObjectsReturned:
@@ -48,7 +49,13 @@ def require_current_profile(user):
     return profile
 
 
-class ProfileView(LoginRequiredMixin, FormPageMixin, CreateView):
+class ProfileAccessMixin(LoginRequiredMixin):
+    @cached_property
+    def profile(self):
+        return get_current_profile(self.request.user)
+
+
+class ProfileView(ProfileAccessMixin, FormPageMixin, CreateView):
     page_title = "Profile"
     page_heading = "Create your profile"
     submit_label = "Create profile"
@@ -56,10 +63,6 @@ class ProfileView(LoginRequiredMixin, FormPageMixin, CreateView):
     model = Profile
     fields = ["display_name"]
     success_url = reverse_lazy("oblivio:profile")
-
-    @cached_property
-    def profile(self):
-        return get_current_profile(self.request.user)
 
     def get_template_names(self):
         return ["pages/profile.html"] if self.profile else super().get_template_names()
@@ -114,13 +117,12 @@ class ProfileDeleteView(CurrentProfileMixin, DeleteView):
         )
 
 
-class AttributeMixin(OwnerScopedQuerySetMixin, FormPageMixin):
+class AttributeMixin(LoginRequiredMixin, FormPageMixin):
     model = ProfileAttribute
-    owner_lookup = "profile__owner_id"
     cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_queryset(self):
-        return super().get_queryset().filter(profile=require_current_profile(self.request.user))
+        return require_current_profile(self.request.user).attributes.all()
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
@@ -153,45 +155,24 @@ class ProfileAttributeDeleteView(AttributeMixin, DeleteView):
         )
 
 
-class MatchQuerySetMixin(OwnerScopedQuerySetMixin):
+class MatchQuerySetMixin(ProfileAccessMixin):
     model = Match
-    owner_lookup = "resource__profile__owner_id"
-
-    @cached_property
-    def profile(self):
-        return get_current_profile(self.request.user)
 
     def get_queryset(self):
         return super().get_queryset().for_profile(self.profile).select_related("resource", "attribute")
 
 
-class MatchListView(MatchQuerySetMixin, SingleTableView):
+class MatchListView(MatchQuerySetMixin, SingleTableMixin, FilterView):
     template_name = "pages/matches.html"
+    ordering = ("-created_at", "-pk")
+    filterset_class = MatchFilter
     table_class = MatchTable
 
-    def get_queryset(self):
-        queryset = super().get_queryset().order_by("-created_at", "-pk")
-        self.match_filter = MatchFilter(self.request.GET or None, queryset=queryset)
-        return self.match_filter.qs
-
     def get_table_kwargs(self):
-        return {"empty_text": "No matches match these filters."} if self.match_filter.has_filters else {}
-
-    def get_table(self, **kwargs):
-        # Keep the page size fixed; django-tables2's default RequestConfig also
-        # accepts an unbounded per_page query parameter.
-        table = self.get_table_class()(data=self.get_table_data(), **kwargs)
-        table.paginate(per_page=25)
-        table.page = table.paginator.get_page(self.request.GET.get("page"))
-        return table
+        return {"empty_text": "No matches match these filters."} if self.filterset.has_filters else {}
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(
-            profile=self.profile,
-            match_filter=self.match_filter,
-            source_url=settings.OBLIVIO_SOURCE_URL,
-            **kwargs,
-        )
+        return super().get_context_data(source_url=settings.OBLIVIO_SOURCE_URL, **kwargs)
 
 
 def database_busy_message(error):
@@ -225,16 +206,13 @@ class MatchValidationView(MatchQuerySetMixin, SingleObjectMixin, View):
         return redirect(reverse("oblivio:match-list", query=query))
 
 
-class ResourceQuerySetMixin(OwnerScopedQuerySetMixin):
-    model = Resource
-    owner_lookup = "profile__owner_id"
-
+class ResourceQuerySetMixin(LoginRequiredMixin):
     @cached_property
     def profile(self):
         return require_current_profile(self.request.user)
 
     def get_queryset(self):
-        return super().get_queryset().filter(profile=self.profile).select_related("profile")
+        return self.profile.resources.select_related("profile")
 
 
 class ResourceDetailView(ResourceQuerySetMixin, DetailView):
@@ -345,16 +323,12 @@ class ResourceEditView(MatchWriteMixin, ResourceQuerySetMixin, UpdateView):
         return "Matches saved: %s added, %s removed, %s updated." % self.object.edit_counts
 
 
-class MatchCreateView(MatchWriteMixin, LoginRequiredMixin, FormPageMixin, FormView):
+class MatchCreateView(MatchWriteMixin, ProfileAccessMixin, FormPageMixin, FormView):
     template_name = "pages/match_create.html"
     form_class = MatchCreateForm
     page_heading = "Add matches"
     submit_label = "Add matches"
     cancel_url = success_url = reverse_lazy("oblivio:match-list")
-
-    @cached_property
-    def profile(self):
-        return get_current_profile(self.request.user)
 
     def get_form_kwargs(self):
         return super().get_form_kwargs() | {"profile": self.profile}

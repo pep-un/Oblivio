@@ -1,4 +1,5 @@
 import django_tables2 as tables
+from django.core.paginator import Paginator
 
 from .models import Match, ProfileAttribute
 
@@ -27,6 +28,10 @@ class ProfileAttributeTable(tables.Table):
 
 
 class MatchTable(tables.Table):
+    def paginate(self, paginator_class=Paginator, per_page=None, *args, **kwargs):
+        # RequestConfig accepts arbitrary per_page values from the query string.
+        return super().paginate(paginator_class, 25, *args, **kwargs)
+
     row_header = "url"
     url = tables.Column(
         accessor="resource__url", verbose_name="URL",

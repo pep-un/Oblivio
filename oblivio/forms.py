@@ -14,13 +14,6 @@ class ProfileAttributeForm(forms.ModelForm):
         labels = {"label": "Label (optional)"}
 
 
-class ResourceURLField(forms.URLField):
-    def to_python(self, value):
-        if value in self.empty_values:
-            return ""
-        return canonicalize_url(value)
-
-
 class MatchAttributeChoiceField(forms.ModelMultipleChoiceField):
     def label_from_instance(self, obj):
         label = f"{obj.get_kind_display()}: {obj.value}"
@@ -36,11 +29,14 @@ class ResourceMatchForm(forms.ModelForm):
         model = Resource
         fields = ["url"]
 
-    url = ResourceURLField(label="URL", max_length=2048)
+    url = forms.CharField(label="URL", max_length=2048, strip=False, widget=forms.URLInput)
     attributes = MatchAttributeChoiceField(
         queryset=ProfileAttribute.objects.none(), widget=forms.CheckboxSelectMultiple,
         label="Personal data", help_text="Select every attribute exposed at this URL.",
     )
+
+    def clean_url(self):
+        return canonicalize_url(self.cleaned_data["url"])
 
 
 class MatchCreateForm(ResourceMatchForm):
@@ -70,6 +66,11 @@ class MatchRowForm(forms.ModelForm):
         labels = {"validation_status": "Validation"}
 
 
+MatchRows = forms.inlineformset_factory(
+    Resource, Match, form=MatchRowForm, extra=0, can_delete=False, edit_only=True, validate_max=True,
+)
+
+
 class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
     confirm_removals = forms.BooleanField(
         required=False, label="Confirm deletion of unchecked matches and their notes/history",
@@ -87,13 +88,10 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         matches = resource.matches.for_profile(resource.profile).select_related(
             "attribute", "resource"
         ).order_by("pk")
-        count = matches.count()
-        formset = forms.inlineformset_factory(
-            Resource, Match, form=MatchRowForm, extra=0, can_delete=False, edit_only=True,
-            max_num=count, absolute_max=count, validate_max=True,
-        )
-        self.rows = formset(self.data if self.is_bound else None, instance=resource, queryset=matches)
+        self.rows = MatchRows(self.data if self.is_bound else None, instance=resource, queryset=matches)
         existing = self.rows.get_queryset()
+        # Cap submitted rows before Django constructs forms, using the same scoped queryset.
+        self.rows.max_num = self.rows.absolute_max = len(existing)
         self.initial["attributes"] = [m.attribute_id for m in existing]
         self.initial["revision"] = resource_revision(resource, existing)
         self.fields["url"].help_text = (

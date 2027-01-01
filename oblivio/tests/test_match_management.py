@@ -147,7 +147,7 @@ class MatchManagementTests(TestCase):
         for data in ({"kind": "bogus"}, {"validation_status": "removed"}, {"removal": "bogus"}):
             ids, response = self.filtered_ids(**data)
             self.assertFalse(ids)
-            self.assertTrue(response.context["match_filter"].form.errors)
+            self.assertTrue(response.context["filter"].form.errors)
             self.assertContains(response, 'class="dropdown filter-dropdown d-inline-block" open')
             self.assertContains(response, "No matches match these filters.")
 

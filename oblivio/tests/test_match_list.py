@@ -5,7 +5,7 @@ from django.contrib.staticfiles import finders
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
-from django_tables2 import SingleTableView
+from django_filters.views import FilterView
 
 from oblivio.models import Match, Profile
 
@@ -35,7 +35,7 @@ class MatchListTests(TestCase):
 
     def test_list_reuses_main_and_table_widgets_and_shows_empty_state(self):
         response = self.client.get(self.url)
-        self.assertIsInstance(response.context["view"], SingleTableView)
+        self.assertIsInstance(response.context["view"], FilterView)
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/matches.html")
         self.assertTemplateUsed(response, "widgets/table.html")
