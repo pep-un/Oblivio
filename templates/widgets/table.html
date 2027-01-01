@@ -3,7 +3,7 @@
 {% block table.tbody.row %}
   <tr {{ row.attrs.as_html }}>
     {% for column, cell in row.items %}
-      {% if column.name == "kind" %}
+      {% if column.name == table.row_header %}
         <th scope="row" {{ column.attrs.td.as_html }}>{{ cell }}</th>
       {% else %}
         <td {{ column.attrs.td.as_html }}>{{ cell }}</td>

@@ -27,6 +27,8 @@ class ProfileTests(TestCase):
     def test_onboarding_does_not_create_on_get_or_copy_login_email(self):
         response = self.client.get(reverse("oblivio:profile"))
         self.assertContains(response, "Create your profile")
+        self.assertTemplateUsed(response, "main.html")
+        self.assertTemplateUsed(response, "widgets/form.html")
         self.assertFalse(Profile.objects.filter(owner=self.alice).exists())
         self.assertNotContains(response, self.alice.email)
         self.assertRedirects(
@@ -107,6 +109,39 @@ class ProfileTests(TestCase):
         self.assertContains(response, "My profile")
         self.assertNotContains(response, "Other person")
         self.assertNotContains(response, "other@example.invalid")
+
+    def test_main_content_is_selected_by_the_view_not_query_parameters(self):
+        Profile.objects.create(owner=self.alice, display_name="My profile")
+        response = self.client.get(reverse("oblivio:profile"), {
+            "content_template": "widgets/form.html",
+            "page_title": "Forged title",
+            "page_heading": "Forged heading",
+        })
+        self.assertTemplateUsed(response, "main.html")
+        self.assertTemplateUsed(response, "pages/profile.html")
+        self.assertTemplateUsed(response, "widgets/filters.html")
+        self.assertTemplateUsed(response, "widgets/table.html")
+        self.assertTemplateNotUsed(response, "widgets/form.html")
+        self.assertContains(response, "<title>Profile | Oblivio</title>", html=True)
+        self.assertNotContains(response, "Forged title")
+        self.assertNotContains(response, "Forged heading")
+
+    def test_shared_delete_confirmation_escapes_record_values(self):
+        unsafe = "<script>alert(1)</script>"
+        profile = Profile.objects.create(owner=self.alice, display_name=unsafe)
+        attribute = ProfileAttribute.objects.create(profile=profile, kind="other", value=unsafe)
+        for url in (
+            reverse("oblivio:profile-delete"),
+            reverse("oblivio:attribute-delete", args=[attribute.pk]),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertTemplateUsed(response, "main.html")
+                self.assertTemplateUsed(response, "widgets/form.html")
+                self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
+                self.assertNotContains(response, unsafe)
+                self.assertContains(response, 'class="btn btn-danger oblivio-action"')
+                self.assertContains(response, 'name="csrfmiddlewaretoken"')
 
     def test_multiple_profiles_are_allowed_in_database_but_ui_fails_closed(self):
         Profile.objects.create(owner=self.alice, display_name="First")
@@ -412,7 +447,7 @@ class AttributeTests(TestCase):
         self.assertEqual(list(form.fields), ["kind", "value", "label", "active"])
         self.assertFalse(form.fields["label"].required)
         self.assertContains(response, "Label (optional)")
-        self.assertContains(response, 'aria-label="About the optional label"')
+        self.assertContains(response, 'aria-label="Help for Label (optional)"')
         self.assertContains(response, 'id="id_label_helptext"')
         self.assertContains(response, 'aria-describedby="id_label_helptext"')
         self.assertContains(response, "Not used for matching.")

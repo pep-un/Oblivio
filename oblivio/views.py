@@ -8,17 +8,19 @@ from django.views.generic import CreateView, DeleteView, FormView, TemplateView,
 
 from .filters import ProfileAttributeFilter
 from .forms import ProfileAttributeForm, ProfileForm
-from .mixins import OwnerScopedQuerySetMixin
+from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
 from .models import Profile, ProfileAttribute
 from .tables import ProfileAttributeTable
 
 
 class FoundationView(LoginRequiredMixin, TemplateView):
-    template_name = "foundation.html"
+    template_name = "main.html"
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(
-            source_url=settings.OBLIVIO_SOURCE_URL, **kwargs
+            content_template="pages/foundation.html",
+            source_url=settings.OBLIVIO_SOURCE_URL,
+            **kwargs,
         )
 
 
@@ -39,9 +41,12 @@ def require_current_profile(user):
     return profile
 
 
-class ProfileView(LoginRequiredMixin, FormView):
+class ProfileView(LoginRequiredMixin, FormPageMixin, FormView):
     http_method_names = ["get", "post", "head", "options"]
-    template_name = "profile.html"
+    page_title = "Profile"
+    page_heading = "Create your profile"
+    submit_label = "Create profile"
+    heading_compact = True
     form_class = ProfileForm
     success_url = reverse_lazy("oblivio:profile")
 
@@ -55,7 +60,7 @@ class ProfileView(LoginRequiredMixin, FormView):
         return kwargs
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(profile=self.profile, **kwargs)
+        context = super().get_context_data(profile=self.profile, page_compact=True, **kwargs)
         if self.profile is None:
             return context
 
@@ -77,6 +82,8 @@ class ProfileView(LoginRequiredMixin, FormView):
             invalid or attribute_filter.form.has_changed()
         )
         context.update(
+            content_template="pages/profile.html",
+            page_wide=True,
             attribute_filter=attribute_filter,
             attributes_table=ProfileAttributeTable(
                 attributes,
@@ -98,33 +105,44 @@ class ProfileView(LoginRequiredMixin, FormView):
         return super().form_valid(form)
 
 
-class ProfileUpdateView(LoginRequiredMixin, UpdateView):
+class ProfileUpdateView(LoginRequiredMixin, FormPageMixin, UpdateView):
     http_method_names = ["get", "post", "head", "options"]
     model = Profile
     form_class = ProfileForm
-    template_name = "profile_form.html"
-    success_url = reverse_lazy("oblivio:profile")
+    page_heading = "Edit profile name"
+    heading_compact = True
+    cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_object(self, queryset=None):
         return require_current_profile(self.request.user)
 
 
-class ProfileDeleteView(LoginRequiredMixin, DeleteView):
+class ProfileDeleteView(LoginRequiredMixin, FormPageMixin, DeleteView):
     http_method_names = ["get", "post", "head", "options"]
     model = Profile
-    template_name = "profile_confirm_delete.html"
-    success_url = reverse_lazy("oblivio:profile")
+    page_heading = submit_label = "Delete profile"
+    cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_object(self, queryset=None):
         return require_current_profile(self.request.user)
 
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            confirmation_text=(
+                f"Delete “{self.object.display_name}” and all its personal information? "
+                "This cannot be undone."
+            ),
+            **kwargs,
+        )
 
-class ProfileAttributeCreateView(LoginRequiredMixin, CreateView):
+
+class ProfileAttributeCreateView(LoginRequiredMixin, FormPageMixin, CreateView):
     http_method_names = ["get", "post", "head", "options"]
     model = ProfileAttribute
     form_class = ProfileAttributeForm
-    template_name = "profile_attribute_form.html"
-    success_url = reverse_lazy("oblivio:profile")
+    page_title = "Personal information"
+    page_heading = "Add attribute"
+    cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -142,7 +160,7 @@ class ProfileAttributeObjectMixin(OwnerScopedQuerySetMixin):
     http_method_names = ["get", "post", "head", "options"]
     model = ProfileAttribute
     owner_lookup = "profile__owner_id"
-    success_url = reverse_lazy("oblivio:profile")
+    cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_queryset(self):
         return super().get_queryset().filter(
@@ -150,14 +168,24 @@ class ProfileAttributeObjectMixin(OwnerScopedQuerySetMixin):
         )
 
 
-class ProfileAttributeUpdateView(ProfileAttributeObjectMixin, UpdateView):
+class ProfileAttributeUpdateView(ProfileAttributeObjectMixin, FormPageMixin, UpdateView):
     form_class = ProfileAttributeForm
-    template_name = "profile_attribute_form.html"
+    page_title = "Personal information"
+    page_heading = "Edit attribute"
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
         return super().post(request, *args, **kwargs)
 
 
-class ProfileAttributeDeleteView(ProfileAttributeObjectMixin, DeleteView):
-    template_name = "profile_attribute_confirm_delete.html"
+class ProfileAttributeDeleteView(ProfileAttributeObjectMixin, FormPageMixin, DeleteView):
+    page_heading = submit_label = "Delete attribute"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            confirmation_text=(
+                f"Delete the {self.object.get_kind_display()} attribute “{self.object.value}”? "
+                "This cannot be undone."
+            ),
+            **kwargs,
+        )

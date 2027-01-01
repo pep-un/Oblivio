@@ -3,10 +3,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+from django import forms
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
@@ -36,6 +38,8 @@ class FoundationViewTests(TestCase):
     def test_page_and_local_stylesheet(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse("oblivio:foundation"))
+        self.assertTemplateUsed(response, "main.html")
+        self.assertTemplateUsed(response, "pages/foundation.html")
         self.assertContains(response, "Corresponding source code")
         self.assertContains(response, "https://example.org/source")
         self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")
@@ -139,3 +143,23 @@ class ConfigurationTests(SimpleTestCase):
             "assert not settings.SECURE_SSL_REDIRECT"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class WidgetTests(SimpleTestCase):
+    def test_filter_widget_renders_fields_from_any_filter_form(self):
+        class ExampleFilterForm(forms.Form):
+            category = forms.ChoiceField(choices=(("first", "First"),))
+            status = forms.ChoiceField(choices=(("open", "Open"),))
+
+        html = render_to_string("widgets/filters.html", {
+            "filter": {"form": ExampleFilterForm()},
+            "filter_url": "/example/",
+            "filter_label": "Filter examples",
+        })
+        self.assertIn('action="/example/"', html)
+        self.assertIn('aria-label="Filter examples"', html)
+        self.assertIn('name="category"', html)
+        self.assertIn('name="status"', html)
+        self.assertIn('href="/example/"', html)
+        self.assertNotIn('name="kind"', html)
+        self.assertNotIn('name="active"', html)

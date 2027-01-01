@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Oblivio{% endblock %}</title>
+  <title>{% if page_title %}{{ page_title }} | {% endif %}Oblivio</title>
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
   <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
   <link href="{% static 'oblivio.css' %}" rel="stylesheet">
@@ -34,9 +34,9 @@
       </nav>
     </header>
   {% endif %}
-  <main class="container {% block main_spacing %}py-5{% endblock %}">
-    <article class="{% block content_layout %}mx-auto bg-body border rounded-3 p-4 p-md-5{% endblock %}" style="max-width: {% block content_width %}42rem{% endblock %}">
-      {% block content %}{% endblock %}
+  <main class="container {% if page_compact %}py-4{% else %}py-5{% endif %}">
+    <article class="mx-auto{% if not page_wide %} bg-body border rounded-3 p-4 p-md-5{% endif %}" style="max-width: {% if page_wide %}72rem{% else %}42rem{% endif %}">
+      {% include content_template %}
       {% if source_url %}
         <footer class="mt-4">
           <a href="{{ source_url }}" rel="noopener noreferrer">Corresponding source code</a>

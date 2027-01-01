@@ -35,7 +35,7 @@ BOOTSTRAP5 = {
     "horizontal_field_offset_class": "offset-sm-4",
     "set_placeholder": False,
 }
-DJANGO_TABLES2_TEMPLATE = "django_tables2/bootstrap5-responsive.html"
+DJANGO_TABLES2_TEMPLATE = "widgets/table.html"
 DJANGO_TABLES2_TABLE_ATTRS = {"class": "table table-sm table-hover align-middle"}
 
 MIDDLEWARE = [

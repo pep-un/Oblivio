@@ -10,6 +10,8 @@ class ProfileForm(forms.ModelForm):
 
 
 class ProfileAttributeForm(forms.ModelForm):
+    contextual_help_fields = ("label",)
+
     class Meta:
         model = ProfileAttribute
         fields = ["kind", "value", "label", "active"]

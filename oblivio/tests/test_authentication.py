@@ -27,6 +27,9 @@ class AuthenticationTests(TestCase):
 
     def test_login_form_is_rendered(self):
         response = self.client.get(reverse("login"))
+        self.assertTemplateUsed(response, "main.html")
+        self.assertTemplateUsed(response, "widgets/form.html")
+        self.assertContains(response, '<title>Log in | Oblivio</title>', html=True)
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
