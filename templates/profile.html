@@ -1,41 +1,57 @@
 {% extends "base.html" %}
 
 {% block title %}Profile | Oblivio{% endblock %}
+{% block main_spacing %}py-4{% endblock %}
+{% block content_layout %}mx-auto{% endblock %}
+{% block content_width %}72rem{% endblock %}
 
 {% block content %}
-  {% if profile %}
-    <h1 class="h3 mb-4">Profile</h1>
-  {% else %}
-    <h1 class="h3 mb-4">Create your profile</h1>
-  {% endif %}
-  <form method="post">
+  <h1 class="h3 mb-3">{% if profile %}Profile{% else %}Create your profile{% endif %}</h1>
+  <form method="post" class="mb-4">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button class="btn btn-primary" type="submit">{% if profile %}Save{% else %}Create profile{% endif %}</button>
+    {{ form.non_field_errors }}
+    <div class="d-flex flex-wrap align-items-end gap-2">
+      <div>
+        <label class="form-label mb-1" for="{{ form.display_name.id_for_label }}">{{ form.display_name.label }}</label>
+        {{ form.display_name }}
+        {{ form.display_name.errors }}
+      </div>
+      <button class="btn btn-primary btn-sm" type="submit">{% if profile %}Save{% else %}Create profile{% endif %}</button>
+    </div>
   </form>
 
   {% if profile %}
-    <hr class="my-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
       <h2 class="h5 mb-0">Personal information</h2>
       <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:attribute-create' %}">Add attribute</a>
     </div>
-    {% for attribute in profile.attributes.all %}
-      <div class="border rounded p-3 mb-2">
-        <div class="fw-semibold">
-          {{ attribute.get_kind_display }}{% if attribute.label %} — {{ attribute.label }}{% endif %}
-        </div>
-        <div class="text-break">{{ attribute.value }}</div>
-        <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
-          <span class="text-secondary">{% if attribute.active %}Active{% else %}Inactive{% endif %}</span>
-          <a href="{% url 'oblivio:attribute-edit' attribute.pk %}">Edit</a>
-          <a href="{% url 'oblivio:attribute-delete' attribute.pk %}">Delete</a>
-        </div>
-      </div>
-    {% empty %}
-      <p class="text-secondary">No attributes yet.</p>
-    {% endfor %}
-    <hr class="my-4">
-    <a class="btn btn-outline-danger" href="{% url 'oblivio:profile-delete' %}">Delete profile</a>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle">
+        <thead>
+          <tr>
+            <th scope="col">Type</th>
+            <th scope="col">Value</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for attribute in profile.attributes.all %}
+            <tr>
+              <th scope="row" class="fw-normal text-nowrap">{{ attribute.get_kind_display }}</th>
+              <td class="text-break">{{ attribute.value }}</td>
+              <td>{% if attribute.active %}Active{% else %}<span class="text-secondary">Inactive</span>{% endif %}</td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-link px-2" href="{% url 'oblivio:attribute-edit' attribute.pk %}">Edit</a>
+                <a class="btn btn-sm btn-link text-danger px-2" href="{% url 'oblivio:attribute-delete' attribute.pk %}">Delete</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-secondary">No attributes yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <a class="btn btn-outline-danger btn-sm mt-2" href="{% url 'oblivio:profile-delete' %}">Delete profile</a>
   {% endif %}
 {% endblock %}

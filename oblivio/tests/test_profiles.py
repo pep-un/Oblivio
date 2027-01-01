@@ -120,7 +120,7 @@ class AttributeTests(TestCase):
         self.client.force_login(self.alice)
 
     def create(self, **overrides):
-        data = {"kind": "email", "label": "", "value": "first@example.invalid", "active": "on"}
+        data = {"kind": "email", "value": "first@example.invalid", "active": "on"}
         data.update(overrides)
         return self.client.post(reverse("oblivio:attribute-create"), data)
 
@@ -152,7 +152,7 @@ class AttributeTests(TestCase):
         url = reverse("oblivio:attribute-edit", args=[self.own.pk])
         self.assertContains(self.client.get(url), self.own.value)
         self.assertRedirects(self.client.post(url, {
-            "kind": "city", "label": "Former residence", "value": "New City",
+            "kind": "city", "value": "New City",
             "profile": self.other_profile.pk,
         }), reverse("oblivio:profile"))
         self.own.refresh_from_db()
@@ -161,7 +161,7 @@ class AttributeTests(TestCase):
         self.assertEqual(self.own.value, "New City")
         self.assertNotIn(self.own, ProfileAttribute.objects.active_for_profile(self.profile))
         response = self.client.post(url, {
-            "kind": "city", "label": "Former residence", "value": "New City", "active": "on",
+            "kind": "city", "value": "New City", "active": "on",
         })
         self.assertRedirects(response, reverse("oblivio:profile"))
         self.assertIn(self.own, ProfileAttribute.objects.active_for_profile(self.profile))
@@ -209,6 +209,25 @@ class AttributeTests(TestCase):
         response = self.client.get(reverse("oblivio:profile"))
         self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
         self.assertNotContains(response, "<script>alert(1)</script>")
+
+    def test_profile_attributes_are_rendered_in_a_compact_table(self):
+        ProfileAttribute.objects.create(
+            profile=self.profile, kind="city", value="Former City", active=False
+        )
+        response = self.client.get(reverse("oblivio:profile"))
+        self.assertContains(response, '<table class="table table-sm table-hover align-middle">')
+        self.assertContains(response, '<th scope="col">Type</th>', html=True)
+        self.assertContains(response, self.own.value)
+        self.assertContains(response, "Former City")
+        self.assertContains(response, "Inactive")
+        self.assertContains(response, reverse("oblivio:attribute-edit", args=[self.own.pk]))
+        self.assertContains(response, reverse("oblivio:attribute-delete", args=[self.own.pk]))
+        self.assertNotContains(response, self.foreign.value)
+
+    def test_attribute_fields_have_no_optional_label(self):
+        response = self.client.get(reverse("oblivio:attribute-create"))
+        self.assertEqual(list(response.context["form"].fields), ["kind", "value", "active"])
+        self.assertNotIn("label", [field.name for field in ProfileAttribute._meta.get_fields()])
 
     def test_exact_duplicate_database_constraint(self):
         with self.assertRaises(IntegrityError), transaction.atomic():

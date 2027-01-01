@@ -42,6 +42,17 @@ class AuthenticationTests(TestCase):
         self.assertNotContains(response, self.bob.username)
         self.assertNotContains(response, reverse("admin:index"))
 
+    def test_user_navigation_contains_profile_and_post_logout_menu(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("oblivio:foundation"))
+        body = response.content.decode()
+        menu = body.split('<details ', 1)[1].split('</details>', 1)[0]
+        self.assertIn(self.alice.username, menu)
+        self.assertIn(f'href="{reverse("oblivio:profile")}"', menu)
+        self.assertIn(f'method="post" action="{reverse("logout")}"', menu)
+        self.assertIn('name="csrfmiddlewaretoken"', menu)
+        self.assertNotIn(reverse("admin:index"), menu)
+
     def test_invalid_or_inactive_credentials_do_not_authenticate(self):
         for username, password in (
             (self.alice.username, "incorrect"),

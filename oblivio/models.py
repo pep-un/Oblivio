@@ -48,7 +48,6 @@ class ProfileAttribute(models.Model):
         Profile, on_delete=models.CASCADE, related_name="attributes"
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
-    label = models.CharField(max_length=120, blank=True)
     value = models.CharField(max_length=512)
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
