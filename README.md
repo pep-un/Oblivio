@@ -24,3 +24,31 @@ Oblivio is in development. It does not guarantee discovery of every exposure or 
 ## License
 
 Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) (SPDX: [AGPL-3.0-only](https://spdx.org/licenses/AGPL-3.0-only.html)).
+
+## Local development
+
+The project currently provides the foundation only; exposure inventory screens
+are not implemented yet. Python 3.12+ is required.
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+export DJANGO_SECRET_KEY="$(python -c 'from secrets import token_urlsafe; print(token_urlsafe(64))')"
+python manage.py migrate
+python manage.py runserver
+```
+
+Open http://127.0.0.1:8000. Use the development server on loopback only.
+SQLite stores the database at `db.sqlite3` by default; set
+`DATABASE_PATH` to use another local file (its parent directory must exist).
+Keep the generated secret private and stable across sessions if needed.
+Run Django commands from the repository root.
+
+To run the checks from the repository root:
+
+```sh
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test
+```

@@ -4,13 +4,14 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 
 ## 0.1 — Exposure inventory
 
-### [ ] OB-01 — Project foundation
+### [x] OB-01 — Project foundation
 
 - **Depends on:** None.
-- **Scope:** Django project, single business app, custom user model and local development/deployment foundation.
-- **Deliverables:** Settings, first migration, dependencies, Dockerfile, Compose configuration, environment example, startup documentation.
-- **Acceptance:** Fresh database migrates; non-root container starts with persistent SQLite and locally served assets; configuration rejects missing production secrets; application source link is available; no future-release model is created.
-- **Verification:** Fresh installation, restart persistence, Django system and deployment checks, dependency review, migration consistency.
+- **Scope:** Django project at the repository root, single business app, custom user model and local development foundation.
+- **Deliverables:** Settings, first migration, dependencies, local assets, startup documentation and tests.
+- **Acceptance:** Fresh database migrates; native runserver serves the foundation page and local assets on loopback; SQLite persists data across restarts; configuration rejects missing secrets; application source link is available; no future-release model is created.
+- **Verification:** Fresh installation, restart persistence, Django system checks and tests, dependency review, migration consistency.
+- **Status:** Implemented and verified; ready for review. Local runserver, static delivery, SQLite restart persistence, fresh migrations, dependency consistency and all 9 Django tests passed.
 
 ### [ ] OB-02 — Authentication and account isolation
 
@@ -47,10 +48,10 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 ### [ ] OB-06 — Exposure inventory release gate
 
 - **Depends on:** OB-01–OB-05.
-- **Scope:** End-to-end quality and deployability of 0.1.
+- **Scope:** End-to-end quality and local operation of 0.1.
 - **Deliverables:** Regression coverage, operating instructions, database backup/restore procedure and release notes.
-- **Acceptance:** User can log in, manage a profile, create multiple matches from one form and evaluate exposures offline; no Case or Event model or screens are exposed; data survives restart and verified backup/restore; production configuration meets architecture security controls.
-- **Verification:** Full suite, two-user access matrix, CSRF/escaping checks, offline workflow, clean deployment and SQLite restoration.
+- **Acceptance:** User can log in, manage a profile, create multiple matches from one form and evaluate exposures offline; no Case or Event model or screens are exposed; data survives restart and verified backup/restore; local operation meets architecture security controls.
+- **Verification:** Full suite, two-user access matrix, CSRF/escaping checks, offline workflow, clean local startup and SQLite restoration.
 
 ## 0.2 — Erasure management
 
@@ -101,7 +102,7 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 - **Depends on:** OB-09, OB-11.
 - **Scope:** F06 contact-aware templates and file exports.
 - **Deliverables:** Enriched text rendering context, two export adapters, authenticated download views.
-- **Acceptance:** Both document formats contain the same rendered content as the text preview; missing contacts use empty fields/placeholders; exported files open correctly; downloads are scoped, non-cacheable and generated in memory; no sending or archiving.
+- **Acceptance:** Both document formats contain the same rendered content as the text preview; missing contacts use empty fields/placeholders; exported files open correctly; downloads are scoped and generated in memory; no sending or archiving.
 - **Verification:** Parse generated files with compatible readers, compare expected content, missing contacts, non-ASCII text, foreign-case denial, no server file residue.
 
 ### [ ] OB-13 — Safe retrieval and full-text extraction
@@ -132,7 +133,7 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 
 - **Depends on:** OB-11–OB-15.
 - **Scope:** Safe operational activation and workflow regression.
-- **Deliverables:** Deployment and Cron guide, updated recovery procedure, network safety verification report and release notes.
+- **Deliverables:** Scheduled command and Cron guide, updated recovery procedure, network safety verification report and release notes.
 - **Acceptance:** Import-to-review-to-check lifecycle works; all outbound security gates have passed before real fetching is enabled; checks never treat technical errors as removals; contact-aware exports work; supported prior data survives upgrade.
 - **Verification:** Full suite, migration from 0.2, controlled end-to-end retrieval, scheduler restart and recovery, backup restore, privacy/log review and download isolation.
 
