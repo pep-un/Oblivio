@@ -4,14 +4,13 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
-from django.test import Client, SimpleTestCase, TestCase
-from django.urls import reverse
+from django.test import Client, SimpleTestCase
 from django.utils import timezone
 
 from oblivio.forms import MatchCreateForm
 from oblivio.models import Match, Resource
 
-from .helpers import create_owner
+from .helpers import PageTests, route, create_owner
 
 
 class URLTests(SimpleTestCase):
@@ -41,7 +40,7 @@ class URLTests(SimpleTestCase):
                     Resource.canonicalize_url(url)
 
 
-class MatchCreationTests(TestCase):
+class MatchCreationTests(PageTests):
     @classmethod
     def setUpTestData(cls):
         cls.user, cls.profile = create_owner("match-owner", "Owner")
@@ -56,7 +55,7 @@ class MatchCreationTests(TestCase):
 
     def setUp(self):
         self.client.force_login(self.user)
-        self.url = reverse("oblivio:match-create")
+        self.url = route("match-create")
         self.ids = [attribute.pk for attribute in self.attributes]
 
     def submit(self, url="https://EXAMPLE.org:443#section", attributes=None, **data):
@@ -76,9 +75,7 @@ class MatchCreationTests(TestCase):
         self.assertContains(response, 'type="checkbox"', count=3)
         self.assertContains(response, "Email: work@example.invalid (Work)")
         self.assertContains(response, "&lt;script&gt;synthetic&lt;/script&gt;")
-        self.assertNotContains(response, "<script>")
-        self.assertNotContains(response, "foreign synthetic")
-        self.assertNotContains(response, "inactive synthetic")
+        self.assertHides(response, "<script>", "foreign synthetic", "inactive synthetic")
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
         self.assert_empty()
 
@@ -87,8 +84,8 @@ class MatchCreationTests(TestCase):
             "socket.getaddrinfo", side_effect=AssertionError("network forbidden")
         ):
             response = self.submit(profile=self.foreign.pk, owner=self.other.pk)
-            self.assertRedirects(response, reverse("oblivio:match-list"), fetch_redirect_response=False)
-            page = self.client.get(reverse("oblivio:match-list"))
+            self.assertRedirects(response, route("match-list"), fetch_redirect_response=False)
+            page = self.client.get(route("match-list"))
             self.assertContains(page, "Matches created: 3. Already existing: 0.")
             self.assertContains(page, "https://example.org/", count=3)
             self.assertContains(page, 'aria-label="Confirm discovered match"', count=3)
@@ -107,8 +104,8 @@ class MatchCreationTests(TestCase):
                 resolved_at=now, notes="Original notes"
             )
             response = self.submit(url="https://example.org/", notes="Replacement")
-            self.assertRedirects(response, reverse("oblivio:match-list"), fetch_redirect_response=False)
-            self.assertContains(self.client.get(reverse("oblivio:match-list")), "Matches created: 0. Already existing: 3.")
+            self.assertRedirects(response, route("match-list"), fetch_redirect_response=False)
+            self.assertContains(self.client.get(route("match-list")), "Matches created: 0. Already existing: 3.")
             match.refresh_from_db()
             self.assertEqual(match.notes, "Original notes")
             self.assertEqual(match.validation_status, Match.ValidationStatus.CONFIRMED_POSITIVE)
@@ -221,12 +218,12 @@ class MatchCreationTests(TestCase):
     def test_referenced_attribute_cannot_change_identity_but_can_change_label(self):
         self.submit(attributes=self.ids[:1])
         attribute = self.attributes[0]
-        edit = reverse("oblivio:attribute-edit", args=[attribute.pk])
+        edit = route("attribute-edit", attribute.pk)
         response = self.client.post(edit, {"kind": "email", "value": "new@example.invalid", "active": True})
         self.assertTrue(response.context["form"].errors)
         attribute.refresh_from_db()
         self.assertEqual(attribute.value, "personal@example.invalid")
         response = self.client.post(edit, {"kind": "email", "value": attribute.value, "label": "New label", "active": True})
-        self.assertRedirects(response, reverse("oblivio:profile"))
+        self.assertRedirects(response, route("profile"))
         attribute.refresh_from_db()
         self.assertEqual(attribute.label, "New label")

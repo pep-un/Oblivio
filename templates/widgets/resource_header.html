@@ -1,12 +1,5 @@
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-  <div class="flex-grow-1" style="min-width:0">
-    <h1 class="h3 mb-2">{% if editing %}Edit resource{% else %}Resource details{% endif %}</h1>
-    {% if editing %}
-      <div class="text-secondary small mb-2">Update the URL and the personal data associated with it.</div>
-    {% else %}
-      <div class="text-secondary small mb-2">Personal data associated with this URL.</div>
-    {% endif %}
-  </div>
+  <h1 class="h3">{% if editing %}Edit resource{% else %}Resource details{% endif %}</h1>
   <div class="d-flex flex-wrap gap-2">
     <a class="btn btn-outline-secondary" href="{% url 'oblivio:match-list' %}">Back to matches</a>
     {% if editing %}
@@ -16,8 +9,7 @@
     {% endif %}
   </div>
 </div>
-<section class="card mb-4">
-  <div class="card-body">
+<section class="card p-3 mb-4">
     <h2 class="h5 mb-3">Resource</h2>
     {% if editing %}
       {% load django_bootstrap5 %}
@@ -27,9 +19,8 @@
     {% endif %}
     <dl class="row mb-0">
       <dt class="col-sm-3">Site</dt><dd class="col-sm-9 text-break">{{ resource.hostname }}</dd>
-      <dt class="col-sm-3">Matches</dt><dd class="col-sm-9">{{ resource_matches|length }}</dd>
+      <dt class="col-sm-3">Matches</dt><dd class="col-sm-9">{{ form.existing|default:resource_matches|length }}</dd>
       <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ resource.created_at }}</dd>
       <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ resource.updated_at }}</dd>
     </dl>
-  </div>
 </section>

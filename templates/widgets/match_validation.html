@@ -3,8 +3,8 @@
   {% csrf_token %}
   <input type="hidden" name="revision" value="{{ record.revision }}">
   <div class="btn-group btn-group-sm validation-thumbs" role="group" aria-label="Confirm discovered match">
-    <button type="submit" name="validation_status" value="confirmed_positive" class="btn btn-outline-success" aria-label="Confirm positive" title="Confirm positive"><span class="bi bi-hand-thumbs-up" aria-hidden="true"></span></button>
-    <button type="submit" name="validation_status" value="confirmed_negative" class="btn btn-outline-danger" aria-label="Confirm negative" title="Confirm negative"><span class="bi bi-hand-thumbs-down" aria-hidden="true"></span></button>
+    <button type="submit" name="validation_status" value="confirmed_positive" class="btn p-0 d-inline-flex align-items-center justify-content-center btn-outline-success" aria-label="Confirm positive" title="Confirm positive"><span class="bi bi-hand-thumbs-up" aria-hidden="true"></span></button>
+    <button type="submit" name="validation_status" value="confirmed_negative" class="btn p-0 d-inline-flex align-items-center justify-content-center btn-outline-danger" aria-label="Confirm negative" title="Confirm negative"><span class="bi bi-hand-thumbs-down" aria-hidden="true"></span></button>
   </div>
 </form>
 {% else %}{{ record.get_validation_status_display }}{% endif %}

@@ -44,7 +44,7 @@ class MatchCreateForm(ResourceMatchForm):
     def __init__(self, *args, profile, **kwargs):
         super().__init__(*args, **kwargs)
         if profile:
-            choices = ProfileAttribute.objects.active_for_profile(profile)
+            choices = ProfileAttribute.objects.selectable(profile)
             self.fields["attributes"].queryset = choices.order_by("kind", "value", "pk")
 
 
@@ -136,9 +136,6 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         data = super().clean()
         if not self.rows.is_valid():
             raise forms.ValidationError("Check the match rows and reload if the selection changed.")
-        if "attributes" in data and not data.get("confirm_removals"):
-            if set(self.initial["attributes"]) - {a.pk for a in data["attributes"]}:
-                self.add_error("confirm_removals", "Confirm the permanent deletion of unchecked matches.")
         return data
 
     def save(self, commit=True):
@@ -153,10 +150,9 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
 
 
 class MatchQuickValidationForm(MatchRevisionForm):
-    validation_status = forms.ChoiceField(choices=(
-        (Match.ValidationStatus.CONFIRMED_POSITIVE, "Confirmed positive"),
-        (Match.ValidationStatus.CONFIRMED_NEGATIVE, "Confirmed negative"),
-    ))
+    validation_status = forms.ChoiceField(choices=[
+        choice for choice in Match.ValidationStatus.choices if choice[0] != Match.ValidationStatus.DISCOVERED
+    ])
 
 
 class MatchResolutionForm(MatchRevisionForm, forms.ModelForm):

@@ -18,9 +18,7 @@ class User(AbstractUser):
 
 
 class Profile(models.Model):
-    owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profiles"
-    )
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profiles")
     display_name = models.CharField(max_length=120)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -29,28 +27,25 @@ class Profile(models.Model):
         return self.display_name
 
     def _lock(self) -> None:
-        if not Profile.objects.select_for_update().filter(
-            pk=self.pk, owner_id=self.owner_id
-        ).exists():
+        if not Profile.objects.select_for_update().filter(pk=self.pk, owner_id=self.owner_id).exists():
             raise ValidationError("The current profile is no longer available.")
 
-    def _checked_attributes(self, attributes, linked_ids=()):
+    def _check_attributes(self, ids, linked_ids=()):
         """Recheck form choices under the transaction before creating or moving associations."""
-        ids = {attribute.pk for attribute in attributes}
         if not ids or None in ids:
             raise ValidationError("Select at least one personal data attribute.")
         allowed = ProfileAttribute.objects.select_for_update().selectable(self, linked_ids)
         selected = allowed.filter(pk__in=ids).order_by("pk").values_list("pk", flat=True)
         if set(selected) != ids:
             raise ValidationError("One or more selected attributes are no longer available.")
-        return ids
 
     @transaction.atomic
     def create_matches(self, *, url: str, attributes, notes: str = "") -> tuple[int, int]:
         """Create missing matches as one unit and return created and existing counts."""
         canonical_url = Resource.canonicalize_url(url)
         self._lock()
-        selected = self._checked_attributes(attributes)
+        selected = {a.pk for a in attributes}
+        self._check_attributes(selected)
         resource, created = self.resources.get_or_create(url=canonical_url)
         existing = () if created else resource.matches.values_list("attribute_id", flat=True)
         added = resource._add_matches(selected - set(existing), notes)
@@ -58,10 +53,7 @@ class Profile(models.Model):
 
 
 class ProfileAttributeQuerySet(models.QuerySet):
-    def active_for_profile(self, profile):
-        return self.filter(profile=profile, active=True)
-
-    def selectable(self, profile, linked_ids):
+    def selectable(self, profile, linked_ids=()):
         """Inactive attributes may only be retained on their existing resource."""
         return self.filter(models.Q(active=True) | models.Q(pk__in=linked_ids), profile=profile)
 
@@ -91,9 +83,7 @@ class ProfileAttribute(models.Model):
         ALIAS = "alias", "Alias"
         OTHER = "other", "Other"
 
-    profile = models.ForeignKey(
-        Profile, on_delete=models.CASCADE, related_name="attributes"
-    )
+    profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="attributes")
     kind = models.CharField(max_length=20, choices=Kind.choices)
     value = models.CharField(max_length=512)
     value_digest = models.CharField(max_length=64, editable=False)
@@ -135,12 +125,10 @@ class ProfileAttribute(models.Model):
         if self.profile_id is None:
             return
 
-        if self.pk and self.matches.exists():
-            original = ProfileAttribute.objects.get(pk=self.pk)
-            if (self.kind, self.value, self.profile_id) != (
-                original.kind, original.value, original.profile_id
-            ):
-                raise ValidationError("An attribute linked to matches cannot change its type or value.")
+        if self.pk and self.matches.exists() and not ProfileAttribute.objects.filter(
+            pk=self.pk, profile_id=self.profile_id, kind=self.kind, value=self.value
+        ).exists():
+            raise ValidationError("An attribute linked to matches cannot change its type or value.")
 
         if ProfileAttribute.objects.filter(
             profile_id=self.profile_id, kind=self.kind, value_digest=self.value_digest
@@ -152,9 +140,7 @@ class ProfileAttribute(models.Model):
 
 
 class Resource(models.Model):
-    profile = models.ForeignKey(
-        Profile, on_delete=models.CASCADE, related_name="resources"
-    )
+    profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="resources")
     url = models.URLField(max_length=2048)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -185,23 +171,12 @@ class Resource(models.Model):
     def canonicalize_url(value: str) -> str:
         error = "Enter an unambiguous HTTP or HTTPS URL."
         # urlsplit removes some whitespace/control characters before parsing.
-        if not value or len(value) > 2048 or any(
-            char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\"
-            for char in value
-        ):
-            raise ValidationError(error)
-        if re.search(r"%(?![0-9a-fA-F]{2})", value):
+        if not value or len(value) > 2048 or re.search(r"[\s\x00-\x1f\x7f\\]|%(?![0-9a-fA-F]{2})", value):
             raise ValidationError(error)
         try:
             parts = urlsplit(value)
             scheme = parts.scheme.lower()
-            if (
-                scheme not in ("http", "https")
-                or not parts.hostname
-                or "@" in parts.netloc
-                or "%" in parts.netloc
-                or parts.netloc.endswith(":")
-            ):
+            if scheme not in ("http", "https") or not parts.hostname or re.search(r"[@%]|:$", parts.netloc):
                 raise ValueError
             if "[" in parts.netloc and not re.fullmatch(r"\[[^\]]+\](?::[0-9]+)?", parts.netloc):
                 raise ValueError
@@ -262,25 +237,23 @@ class Resource(models.Model):
         if set(rows) != {m.pk for m in existing if m.attribute_id in visible}:
             raise ValidationError("The match selection has changed. Reload the page.")
 
-        existing_ids = {match.attribute_id for match in existing}
-        # Only checkboxes on this page can change membership.
-        retained_elsewhere = [m.attribute for m in existing if m.attribute_id not in visible]
-        attribute_ids = profile._checked_attributes([*attributes, *retained_elsewhere], existing_ids)
-        removed = [match for match in existing if match.attribute_id not in attribute_ids]
-        retained = [match for match in existing if match.attribute_id in attribute_ids]
+        existing_ids = {m.attribute_id for m in existing}
+        selected = {a.pk for a in attributes} | (existing_ids - visible)
+        profile._check_attributes(selected, existing_ids)
+        removed = existing_ids - selected
+        retained = {m.pk: m for m in existing if m.attribute_id in selected}
         if removed and not confirm_removals:
-            raise ValidationError("Confirm the permanent deletion of unchecked matches.")
+            raise ValidationError({"confirm_removals": "Confirm the permanent deletion of unchecked matches."})
         if profile.resources.filter(url=canonical_url).exclude(pk=self.pk).exists():
             raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
 
         marked = {pk for pk, row in rows.items() if row["bulk_selected"]}
-        retained_pks = {match.pk for match in retained}
         if bulk_status and bulk_status not in Match.ValidationStatus.values:
             raise ValidationError("Select a valid bulk validation status.")
         if not bulk_status and (marked or bulk_all):
             raise ValidationError("Choose a bulk validation status or clear the bulk selection.")
-        bulk_targets = retained_pks if bulk_all else marked
-        if bulk_status and (not bulk_targets or not bulk_targets <= retained_pks):
+        bulk_targets = retained.keys() if bulk_all else marked
+        if bulk_status and (not bulk_targets or not bulk_targets <= retained.keys()):
             raise ValidationError("Select at least one retained match for bulk validation.")
 
         url_changed = self.url != canonical_url
@@ -289,7 +262,7 @@ class Resource(models.Model):
             self.save(update_fields=["url", "updated_at"])
 
         changed = []
-        for match in retained:
+        for match in retained.values():
             row = rows.get(match.pk, {})
             requested_status = row.get("validation_status", match.validation_status)
             if match.pk in bulk_targets and bulk_status:
@@ -297,11 +270,10 @@ class Resource(models.Model):
             elif url_changed and requested_status == match.validation_status:
                 # An unchanged form value is not a new verification of a new URL.
                 requested_status = Match.ValidationStatus.DISCOVERED
-            fields = match.apply_validation(requested_status, identity_changed=url_changed)
-            if "notes" in row and match.notes != row["notes"]:
-                match.notes = row["notes"]
-                fields.add("notes")
-            if fields:
+            validated = match.apply_validation(requested_status, identity_changed=url_changed)
+            notes = row.get("notes", match.notes)
+            if validated or match.notes != notes:
+                match.notes = notes
                 match.updated_at = timezone.now()
                 changed.append(match)
 
@@ -310,8 +282,8 @@ class Resource(models.Model):
         )
 
         if removed:
-            self.matches.filter(pk__in=[match.pk for match in removed]).delete()
-        added = self._add_matches(attribute_ids - existing_ids)
+            self.matches.filter(attribute_id__in=removed).delete()
+        added = self._add_matches(selected - existing_ids)
         return added, len(removed), len(changed)
 
 
@@ -329,9 +301,7 @@ class Match(models.Model):
         CONFIRMED_NEGATIVE = "confirmed_negative", "Confirmed negative"
 
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE, related_name="matches")
-    attribute = models.ForeignKey(
-        ProfileAttribute, on_delete=models.CASCADE, related_name="matches"
-    )
+    attribute = models.ForeignKey(ProfileAttribute, on_delete=models.CASCADE, related_name="matches")
     validation_status = models.CharField(
         max_length=20, choices=ValidationStatus.choices, default=ValidationStatus.DISCOVERED
     )
@@ -380,40 +350,29 @@ class Match(models.Model):
     def get_removal_display(self):
         if self.is_resolved:
             return "Removed"
-        if self.is_positive:
-            return "Not removed"
-        return "Not applicable"
+        return "Not removed" if self.is_positive else "Not applicable"
 
     @property
     def revision(self):
         return self.resource.revision([self])
 
-    def apply_validation(self, status: str, *, identity_changed=False) -> set[str]:
-        """Apply a manual validation decision without carrying resolution to a new identity."""
+    def apply_validation(self, status, *, identity_changed=False):
         if status not in self.ValidationStatus.values:
             raise ValidationError("Select a valid validation status.")
         if self.validation_status == status and not identity_changed:
-            return set()
-
+            return False
+        # A new decision or URL invalidates any previous removal.
         self.validation_status = status
-        self.validation_at = (
-            None if status == self.ValidationStatus.DISCOVERED else timezone.now()
-        )
-        fields = {"validation_status", "validation_at"}
-        if identity_changed or status != self.ValidationStatus.CONFIRMED_POSITIVE:
-            self.resolved_at = None
-            fields.add("resolved_at")
-        return fields
+        self.validation_at = None if self.is_discovered else timezone.now()
+        self.resolved_at = None
+        return True
 
     def _lock_for_review(self, profile, revision):
         """Recheck the current profile, selected match and displayed revision within a transaction."""
         profile._lock()
         try:
-            self.refresh_from_db(
-                from_queryset=Match.objects.for_profile(profile).select_for_update().select_related(
-                    "resource", "attribute",
-                )
-            )
+            scoped = Match.objects.for_profile(profile).select_related("resource", "attribute")
+            self.refresh_from_db(from_queryset=scoped.select_for_update())
         except Match.DoesNotExist:
             raise ValidationError("The match is no longer available.") from None
         if not constant_time_compare(self.revision, revision):
@@ -427,8 +386,8 @@ class Match(models.Model):
             Match.ValidationStatus.CONFIRMED_POSITIVE, Match.ValidationStatus.CONFIRMED_NEGATIVE,
         ):
             raise ValidationError("Only discovered matches can be confirmed using this action.")
-        fields = self.apply_validation(status)
-        self.save(update_fields=fields | {"updated_at"})
+        self.apply_validation(status)
+        self.save(update_fields=["validation_status", "validation_at", "resolved_at", "updated_at"])
 
     @transaction.atomic
     def update_resolution(self, *, profile: Profile, revision: str, action: str, note: str):
@@ -440,15 +399,10 @@ class Match(models.Model):
         if not note:
             raise ValidationError("Enter a note for this action.")
         now = timezone.now()
-        if action == "remove" and not self.is_resolved:
-            self.resolved_at = now
-            label = "Marked removed"
-        elif action == "reopen" and self.is_resolved:
-            self.resolved_at = None
-            label = "Reopened"
-        else:
+        if action != ("reopen" if self.is_resolved else "remove"):
             raise ValidationError("This resolution action is not available for the current match state.")
-
+        self.resolved_at = now if action == "remove" else None
+        label = "Marked removed" if self.is_resolved else "Reopened"
         entry = f"{label} ({now.isoformat(timespec='seconds')}): {note}"
         self.notes = f"{self.notes}\n\n{entry}" if self.notes else entry
         self.save(update_fields=["resolved_at", "notes", "updated_at"])

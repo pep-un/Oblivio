@@ -30,35 +30,23 @@ class FormPageMixin:
     submit_label = "Save"
 
 
-class FoundationView(LoginRequiredMixin, RedirectView):
-    http_method_names = ["get", "head", "options"]
-    pattern_name = "oblivio:match-list"
-
-
-def get_current_profile(user):
-    """Resolve the sole profile for the authenticated account."""
-    try:
-        return user.profiles.get()
-    except Profile.DoesNotExist:
-        return None
-    except Profile.MultipleObjectsReturned:
-        raise Http404("Current profile unavailable.") from None
-
-
-def require_current_profile(user):
-    profile = get_current_profile(user)
-    if profile is None:
-        raise Http404("Current profile unavailable.")
-    return profile
-
-
 class ProfileAccessMixin(LoginRequiredMixin):
+    require_profile = True
+
     @cached_property
     def profile(self):
-        return get_current_profile(self.request.user)
+        try:
+            return self.request.user.profiles.get()
+        except Profile.DoesNotExist:
+            if not self.require_profile:
+                return None
+        except Profile.MultipleObjectsReturned:
+            pass
+        raise Http404("Current profile unavailable.")
 
 
 class ProfileView(ProfileAccessMixin, FormPageMixin, CreateView):
+    require_profile = False
     page_title = "Profile"
     page_heading = "Create your profile"
     submit_label = "Create profile"
@@ -96,12 +84,12 @@ class ProfileView(ProfileAccessMixin, FormPageMixin, CreateView):
         return super().form_valid(form)
 
 
-class CurrentProfileMixin(LoginRequiredMixin, FormPageMixin):
+class CurrentProfileMixin(ProfileAccessMixin, FormPageMixin):
     model = Profile
     cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_object(self, queryset=None):
-        return require_current_profile(self.request.user)
+        return self.profile
 
 
 class ProfileUpdateView(CurrentProfileMixin, UpdateView):
@@ -120,12 +108,12 @@ class ProfileDeleteView(CurrentProfileMixin, DeleteView):
         )
 
 
-class AttributeMixin(LoginRequiredMixin, FormPageMixin):
+class AttributeMixin(ProfileAccessMixin, FormPageMixin):
     model = ProfileAttribute
     cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_queryset(self):
-        return require_current_profile(self.request.user).attributes.all()
+        return self.profile.attributes.all()
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
@@ -138,8 +126,7 @@ class ProfileAttributeCreateView(AttributeMixin, CreateView):
     page_heading = "Add attribute"
 
     def get_form_kwargs(self):
-        attribute = ProfileAttribute(profile=require_current_profile(self.request.user))
-        return super().get_form_kwargs() | {"instance": attribute}
+        return super().get_form_kwargs() | {"instance": ProfileAttribute(profile=self.profile)}
 
 
 class ProfileAttributeUpdateView(AttributeMixin, UpdateView):
@@ -159,6 +146,7 @@ class ProfileAttributeDeleteView(AttributeMixin, DeleteView):
 
 
 class MatchQuerySetMixin(ProfileAccessMixin):
+    require_profile = False
     model = Match
 
     def get_queryset(self):
@@ -209,11 +197,7 @@ class MatchValidationView(MatchQuerySetMixin, SingleObjectMixin, View):
         return redirect(reverse("oblivio:match-list", query=query))
 
 
-class ResourceQuerySetMixin(LoginRequiredMixin):
-    @cached_property
-    def profile(self):
-        return require_current_profile(self.request.user)
-
+class ResourceQuerySetMixin(ProfileAccessMixin):
     def get_queryset(self):
         return self.profile.resources.select_related("profile")
 
@@ -333,6 +317,7 @@ class ResourceEditView(MatchWriteMixin, ResourceQuerySetMixin, UpdateView):
 
 
 class MatchCreateView(MatchWriteMixin, ProfileAccessMixin, FormPageMixin, FormView):
+    require_profile = False
     template_name = "pages/match_create.html"
     form_class = MatchCreateForm
     page_heading = "Add matches"

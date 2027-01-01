@@ -1,35 +1,22 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
 from django.urls import reverse
-from django.utils import timezone
 from django.views.generic import DetailView
 
 from oblivio.models import Match, Profile
 
-from .helpers import create_owner
+from .helpers import InventoryTests, reviewed, route
 
 
-class MatchDetailsTests(TestCase):
+class MatchDetailsTests(InventoryTests):
     @classmethod
     def setUpTestData(cls):
-        cls.user, cls.profile = create_owner("detail-owner", "Owner")
-        cls.other, cls.foreign = create_owner("detail-other", "Other")
+        super().setUpTestData()
         cls.attribute = cls.profile.attributes.create(
             kind="email", value="personal@example.invalid",
             label="Work", active=False,
         )
-        cls.foreign_attribute = cls.foreign.attributes.create(kind="alias", value="foreign-private-value")
         cls.resource = cls.profile.resources.create(url="https://own.example/<script>test</script>")
-        cls.foreign_resource = cls.foreign.resources.create(url="https://foreign.example/")
-        now = timezone.now()
-        cls.match = Match.objects.create(
-            resource=cls.resource, attribute=cls.attribute, notes="<b>Original note</b>\nNext line",
-            validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE,
-            validation_at=now, resolved_at=now,
-        )
-        cls.foreign_match = Match.objects.create(
-            resource=cls.foreign_resource, attribute=cls.foreign_attribute, notes="Foreign note"
-        )
+        cls.match = reviewed(cls.resource, cls.attribute, removed=True, notes="<b>Original note</b>\nNext line")
         # Database writes outside model validation can create inconsistent
         # records. Both directions must be excluded from all business views.
         cls.cross_resource_match = Match.objects.create(resource=cls.foreign_resource, attribute=cls.attribute)
@@ -39,12 +26,12 @@ class MatchDetailsTests(TestCase):
         )
 
     def setUp(self):
-        self.client.force_login(self.user)
-        self.detail_url = reverse("oblivio:match-detail", args=[self.match.pk])
-        self.edit_url = reverse("oblivio:resource-edit", args=[self.resource.pk])
+        super().setUp()
+        self.detail_url = route("match-detail", self.match.pk)
+        self.edit_url = route("resource-edit", self.resource.pk)
 
     def test_list_renders_accessible_grouped_actions_without_personal_values(self):
-        response = self.client.get(reverse("oblivio:match-list"))
+        response = self.client.get(route("match-list"))
         self.assertTemplateUsed(response, "widgets/table.html")
         self.assertContains(response, 'class="btn-group btn-group-sm"', count=1)
         self.assertContains(response, f'''
@@ -57,9 +44,8 @@ class MatchDetailsTests(TestCase):
               <span class="bi bi-pencil" aria-hidden="true"></span>
             </a>
         ''', html=True)
-        self.assertNotContains(response, "personal@example.invalid")
-        self.assertNotContains(response, "Original note")
-        self.assertNotContains(response, reverse("oblivio:match-detail", args=[self.foreign_match.pk]))
+        self.assertHides(response, "personal@example.invalid", "Original note",
+            route("match-detail", self.foreign_match.pk))
 
     def test_detail_renders_scoped_fields_and_escapes_values(self):
         response = self.client.get(self.detail_url)
@@ -69,12 +55,10 @@ class MatchDetailsTests(TestCase):
         for value in ("https://own.example/&lt;script&gt;test&lt;/script&gt;", "Email",
                       "personal@example.invalid", "Work", "Confirmed positive", "Removed",
                       "&lt;b&gt;Original note&lt;/b&gt;", "Next line", self.edit_url,
-                      reverse("oblivio:match-list")):
+                      route("match-list")):
             self.assertContains(response, value)
-        self.assertNotContains(response, "<script>test</script>")
-        self.assertNotContains(response, "<b>Original note</b>")
-        self.assertNotContains(response, "Foreign note")
-        self.assertNotContains(response, "foreign-private-value")
+        self.assertHides(response, "<script>test</script>", "<b>Original note</b>", "Foreign note",
+            self.foreign_attribute.value)
         self.assertEqual(self.client.post(self.detail_url, {"notes": "Changed"}).status_code, 405)
         self.match.refresh_from_db()
         self.assertEqual(self.match.notes, "<b>Original note</b>\nNext line")
@@ -82,24 +66,21 @@ class MatchDetailsTests(TestCase):
     def test_resource_and_match_routes_share_rows_and_scope_the_selection(self):
         sibling = Match.objects.create(
             resource=self.resource, attribute=self.profile.attributes.create(kind="alias", value="Sibling"))
-        resource_url = reverse("oblivio:resource-detail", args=[self.resource.pk])
+        resource_url = route("resource-detail", self.resource.pk)
         response = self.client.get(resource_url)
         self.assertContains(response, "Sibling")
         self.assertNotContains(response, 'aria-current="location"')
-        selected = self.client.get(reverse("oblivio:match-detail", args=[sibling.pk]))
+        selected = self.client.get(route("match-detail", sibling.pk))
         self.assertContains(selected, 'aria-current="location"', count=1)
         self.assertContains(selected, f'id="match-{sibling.pk}" class="table-active"')
         self.assertContains(selected, "personal@example.invalid")
         for page in (response, selected):
             self.assertContains(page, 'name="revision"', count=1)
-        foreign = reverse("oblivio:resource-detail", args=[self.foreign_resource.pk])
+        foreign = route("resource-detail", self.foreign_resource.pk)
         self.assertEqual(self.client.get(foreign).status_code, 404)
 
     def test_previous_match_edit_url_redirects_to_shared_resource_editor(self):
-        self.assertRedirects(
-            self.client.get(reverse("oblivio:match-edit", args=[self.match.pk])),
-            self.edit_url,
-        )
+        self.assertRedirects(self.client.get(route("match-edit", self.match.pk)), self.edit_url)
 
     def test_foreign_unknown_and_inconsistent_matches_are_not_accessible(self):
         for pk in (self.foreign_match.pk, self.cross_resource_match.pk,

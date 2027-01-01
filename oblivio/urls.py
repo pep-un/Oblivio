@@ -1,12 +1,15 @@
+from django.contrib.auth.decorators import login_required
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
-from .views import FoundationView
 
 app_name = "oblivio"
 
+home = RedirectView.as_view(pattern_name="oblivio:match-list", http_method_names=["get", "head", "options"])
+
 urlpatterns = [
-    path("", FoundationView.as_view(), name="foundation"),
+    path("", login_required(home), name="foundation"),
     path("matches/", views.MatchListView.as_view(), name="match-list"),
     path("matches/new/", views.MatchCreateView.as_view(), name="match-create"),
     path("matches/<int:pk>/", views.ResourceDetailView.as_view(by_match=True), name="match-detail"),

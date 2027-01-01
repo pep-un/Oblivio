@@ -1,21 +1,19 @@
 from unittest.mock import patch
 
 from django.db import IntegrityError, OperationalError
-from django.test import Client, TestCase
+from django.test import Client
 from django.urls import reverse
-from django.utils import timezone
 from django.views.generic import UpdateView
 
 from oblivio.models import Match, ProfileAttribute, Resource
 
-from .helpers import create_owner, editor_payload
+from .helpers import InventoryTests, reviewed, route, editor_payload
 
 
-class ResourceEditTests(TestCase):
+class ResourceEditTests(InventoryTests):
     @classmethod
     def setUpTestData(cls):
-        cls.user, cls.profile = create_owner("edit-owner", "Owner")
-        cls.other, cls.foreign = create_owner("edit-foreign", "Other")
+        super().setUpTestData()
         cls.email = cls.profile.attributes.create(
             kind="email", value="personal@example.invalid",
             label="Work", active=False,
@@ -23,47 +21,41 @@ class ResourceEditTests(TestCase):
         cls.phone = cls.profile.attributes.create(kind="phone", value="0123456789")
         cls.alias = cls.profile.attributes.create(kind="alias", value="<script>Alias</script>")
         cls.inactive = cls.profile.attributes.create(kind="other", value="Unlinked inactive", active=False)
-        cls.foreign_attribute = cls.foreign.attributes.create(kind="alias", value="Foreign private value")
         cls.resource = cls.profile.resources.create(url="https://own.example/")
         cls.other_resource = cls.profile.resources.create(url="https://other.example/")
-        cls.foreign_resource = cls.foreign.resources.create(url="https://foreign.example/")
-        now = timezone.now()
-        cls.email_match = Match.objects.create(
-            resource=cls.resource, attribute=cls.email,
-            validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE,
-            validation_at=now, resolved_at=now, notes="Original email note",
-        )
-        cls.phone_match = Match.objects.create(
-            resource=cls.resource, attribute=cls.phone,
-            validation_status=Match.ValidationStatus.DISCOVERED, notes=" Original phone note ",
-        )
-        cls.other_match = Match.objects.create(resource=cls.other_resource, attribute=cls.phone, notes="Other URL")
-        cls.foreign_match = Match.objects.create(
-            resource=cls.foreign_resource, attribute=cls.foreign_attribute, notes="Foreign note"
-        )
+        cls.email_match = reviewed(cls.resource, cls.email, removed=True, notes="Original email note")
+        cls.phone_match = cls.resource.matches.create(attribute=cls.phone, notes=" Original phone note ")
+        cls.other_match = cls.other_resource.matches.create(attribute=cls.phone, notes="Other URL")
 
     def setUp(self):
-        self.client.force_login(self.user)
-        self.url = reverse("oblivio:resource-edit", args=[self.resource.pk])
+        super().setUp()
+        self.url = route("resource-edit", self.resource.pk)
 
     def matches(self):
         return list(self.resource.matches.order_by("pk"))
 
-    def payload(self, *, overrides=None, **extra):
-        form = self.client.get(self.url).context["form"]
-        return editor_payload(form) | (overrides or {}) | extra
+    def payload(self, **changes):
+        return editor_payload(self.client.get(self.url).context["form"]) | changes
+
+    def save_editor(self, **changes):
+        response = self.client.post(self.url, self.payload(**changes), follow=True)
+        self.assertRedirects(response, self.url)
+        return response
+
+    def assertMatch(self, match, status, notes=None, *, removed=False):
+        match.refresh_from_db()
+        self.assertEqual(match.validation_status, status)
+        self.assertEqual(match.validation_at is None, status == Match.ValidationStatus.DISCOVERED)
+        self.assertEqual(match.resolved_at is not None, removed)
+        if notes is not None:
+            self.assertEqual(match.notes, notes)
 
     def assert_original(self):
         self.resource.refresh_from_db()
-        self.email_match.refresh_from_db()
-        self.phone_match.refresh_from_db()
         self.assertEqual(self.resource.url, "https://own.example/")
         self.assertEqual(self.resource.matches.count(), 2)
-        self.assertEqual(self.email_match.notes, "Original email note")
-        self.assertEqual(self.email_match.validation_status, Match.ValidationStatus.CONFIRMED_POSITIVE)
-        self.assertIsNotNone(self.email_match.resolved_at)
-        self.assertEqual(self.phone_match.notes, " Original phone note ")
-        self.assertEqual(self.phone_match.validation_status, Match.ValidationStatus.DISCOVERED)
+        self.assertMatch(self.email_match, Match.ValidationStatus.CONFIRMED_POSITIVE, "Original email note", removed=True)
+        self.assertMatch(self.phone_match, Match.ValidationStatus.DISCOVERED, " Original phone note ")
 
     def test_page_prechecks_linked_attributes_and_renders_editable_fields(self):
         r = self.client.get(self.url)
@@ -84,82 +76,48 @@ class ResourceEditTests(TestCase):
             {self.email.pk, self.phone.pk, self.alias.pk},
         )
         self.assertContains(r, 'name="attributes"', count=3)
-        self.assertContains(r, 'name="matches-0-validation_status"')
-        self.assertContains(r, 'name="matches-1-validation_status"')
-        self.assertContains(r, 'name="bulk_status"')
-        self.assertContains(r, 'name="bulk_all"')
+        self.assertShows(r, 'name="matches-0-validation_status"', 'name="matches-1-validation_status"',
+            'name="bulk_status"', 'name="bulk_all"')
         for column in ("match-col-type", "match-col-validation", "match-col-removal"):
             self.assertContains(r, column, count=3)
-        self.assertContains(r, 'name="matches-0-bulk_selected"')
-        self.assertContains(r, 'name="csrfmiddlewaretoken"')
-        self.assertContains(r, "&lt;script&gt;Alias&lt;/script&gt;")
-        self.assertNotContains(r, "<script>Alias</script>")
-        self.assertNotContains(r, "Foreign private value")
-        self.assertNotContains(r, "Unlinked inactive")
+        self.assertShows(r, 'name="matches-0-bulk_selected"', 'name="csrfmiddlewaretoken"',
+            "&lt;script&gt;Alias&lt;/script&gt;")
+        self.assertHides(r, "<script>Alias</script>", "Foreign private value", "Unlinked inactive")
         self.assert_original()
         for match in self.matches():
-            self.assertRedirects(
-                self.client.get(reverse("oblivio:match-edit", args=[match.pk])), self.url
-            )
+            self.assertRedirects(self.client.get(route("match-edit", match.pk)), self.url)
 
     def test_individual_validation_and_notes_are_independent(self):
-        response = self.client.post(self.url, self.payload(overrides={
+        response = self.save_editor(**{
             "matches-0-validation_status": Match.ValidationStatus.CONFIRMED_NEGATIVE,
             "matches-0-notes": "Reconsidered",
             "matches-1-validation_status": Match.ValidationStatus.CONFIRMED_POSITIVE,
             "matches-1-notes": "Verified phone",
-        }))
-        self.assertRedirects(response, self.url, fetch_redirect_response=False)
-        self.assertContains(self.client.get(self.url), "0 added, 0 removed, 2 updated")
-        self.email_match.refresh_from_db()
-        self.phone_match.refresh_from_db()
-        self.assertEqual(self.email_match.validation_status, Match.ValidationStatus.CONFIRMED_NEGATIVE)
-        self.assertIsNone(self.email_match.resolved_at)
-        self.assertIsNotNone(self.email_match.validation_at)
-        self.assertEqual(self.email_match.notes, "Reconsidered")
-        self.assertEqual(self.phone_match.validation_status, Match.ValidationStatus.CONFIRMED_POSITIVE)
-        self.assertEqual(self.phone_match.notes, "Verified phone")
-        self.assertIsNotNone(self.phone_match.validation_at)
-        self.other_match.refresh_from_db()
-        self.assertEqual(self.other_match.notes, "Other URL")
+        })
+        self.assertContains(response, "0 added, 0 removed, 2 updated")
+        self.assertMatch(self.email_match, Match.ValidationStatus.CONFIRMED_NEGATIVE, "Reconsidered")
+        self.assertMatch(self.phone_match, Match.ValidationStatus.CONFIRMED_POSITIVE, "Verified phone")
+        self.assertMatch(self.other_match, Match.ValidationStatus.DISCOVERED, "Other URL")
 
     def test_bulk_selected_override_and_bulk_all_leave_other_url_alone(self):
-        response = self.client.post(self.url, self.payload(overrides={
+        self.save_editor(**{
             "bulk_status": Match.ValidationStatus.CONFIRMED_NEGATIVE,
             "matches-1-bulk_selected": "on",
             "matches-1-validation_status": Match.ValidationStatus.CONFIRMED_POSITIVE,
-        }))
-        self.assertRedirects(response, self.url)
-        self.phone_match.refresh_from_db()
-        self.email_match.refresh_from_db()
-        self.assertEqual(self.phone_match.validation_status, Match.ValidationStatus.CONFIRMED_NEGATIVE)
-        self.assertEqual(self.phone_match.notes, " Original phone note ")
-        self.assertEqual(self.email_match.validation_status, Match.ValidationStatus.CONFIRMED_POSITIVE)
-        self.assertIsNotNone(self.email_match.resolved_at)
-
-        response = self.client.post(self.url, self.payload(overrides={
-            "bulk_status": Match.ValidationStatus.DISCOVERED,
-            "bulk_all": "on",
-        }))
-        self.assertRedirects(response, self.url)
+        })
+        self.assertMatch(self.phone_match, Match.ValidationStatus.CONFIRMED_NEGATIVE, " Original phone note ")
+        self.assertMatch(self.email_match, Match.ValidationStatus.CONFIRMED_POSITIVE, removed=True)
+        self.save_editor(bulk_status=Match.ValidationStatus.DISCOVERED, bulk_all="on")
         for match in self.matches():
-            self.assertEqual(match.validation_status, Match.ValidationStatus.DISCOVERED)
-            self.assertIsNone(match.validation_at)
-            self.assertIsNone(match.resolved_at)
-        self.other_match.refresh_from_db()
-        self.assertEqual(self.other_match.validation_status, Match.ValidationStatus.DISCOVERED)
-        self.assertEqual(self.other_match.notes, "Other URL")
+            self.assertMatch(match, Match.ValidationStatus.DISCOVERED)
+        self.assertMatch(self.other_match, Match.ValidationStatus.DISCOVERED, "Other URL")
 
     def test_removal_requires_confirmation_and_addition_starts_discovered(self):
         attrs = [self.phone.pk, self.alias.pk]
         response = self.client.post(self.url, self.payload(attributes=attrs))
         self.assertContains(response, "Confirm the permanent deletion")
         self.assert_original()
-        response = self.client.post(self.url, self.payload(
-            attributes=attrs, confirm_removals="on",
-            overrides={"matches-1-notes": "Retained note"},
-        ))
-        self.assertRedirects(response, self.url)
+        self.save_editor(attributes=attrs, confirm_removals="on", **{"matches-1-notes": "Retained note"})
         self.assertFalse(Match.objects.filter(pk=self.email_match.pk).exists())
         self.phone_match.refresh_from_db()
         self.assertEqual(self.phone_match.notes, "Retained note")
@@ -171,35 +129,25 @@ class ResourceEditTests(TestCase):
         self.assertTrue(Match.objects.filter(pk=self.other_match.pk).exists())
 
     def test_url_change_updates_shared_resource_and_resets_stale_validation(self):
-        response = self.client.post(self.url, self.payload(
+        self.save_editor(
             url="HTTPS://NEW.EXAMPLE:443#fragment",
-            overrides={"matches-1-validation_status": Match.ValidationStatus.CONFIRMED_NEGATIVE},
-        ))
-        self.assertRedirects(response, self.url)
+            **{"matches-1-validation_status": Match.ValidationStatus.CONFIRMED_NEGATIVE},
+        )
         self.resource.refresh_from_db()
         self.assertEqual(self.resource.url, "https://new.example/")
-        self.email_match.refresh_from_db()
-        self.phone_match.refresh_from_db()
-        self.assertEqual(self.email_match.validation_status, Match.ValidationStatus.DISCOVERED)
-        self.assertIsNone(self.email_match.validation_at)
-        self.assertIsNone(self.email_match.resolved_at)
-        self.assertEqual(self.email_match.notes, "Original email note")
-        self.assertEqual(self.phone_match.validation_status, Match.ValidationStatus.CONFIRMED_NEGATIVE)
-        self.assertIsNotNone(self.phone_match.validation_at)
+        self.assertMatch(self.email_match, Match.ValidationStatus.DISCOVERED, "Original email note")
+        self.assertMatch(self.phone_match, Match.ValidationStatus.CONFIRMED_NEGATIVE)
         self.assertEqual(self.phone_match.resource_id, self.resource.pk)
         self.other_resource.refresh_from_db()
         self.assertEqual(self.other_resource.url, "https://other.example/")
 
     def test_explicit_bulk_validation_of_new_url_does_not_keep_old_resolution(self):
-        response = self.client.post(self.url, self.payload(
+        self.save_editor(
             url="https://new.example/",
-            overrides={"bulk_status": Match.ValidationStatus.CONFIRMED_POSITIVE, "bulk_all": "on"},
-        ))
-        self.assertRedirects(response, self.url)
+            bulk_status=Match.ValidationStatus.CONFIRMED_POSITIVE, bulk_all="on",
+        )
         for match in self.matches():
-            self.assertEqual(match.validation_status, Match.ValidationStatus.CONFIRMED_POSITIVE)
-            self.assertIsNotNone(match.validation_at)
-            self.assertIsNone(match.resolved_at)
+            self.assertMatch(match, Match.ValidationStatus.CONFIRMED_POSITIVE)
 
     def test_invalid_urls_selection_and_tampered_rows_are_atomic(self):
         data = self.payload()
@@ -223,12 +171,11 @@ class ResourceEditTests(TestCase):
 
     def test_empty_resource_accepts_first_association(self):
         self.resource.matches.all().delete()
-        response = self.client.post(self.url, self.payload(attributes=[self.alias.pk]))
-        self.assertRedirects(response, self.url)
+        self.save_editor(attributes=[self.alias.pk])
         self.assertEqual(self.resource.matches.get().attribute, self.alias)
 
     def test_stale_edit_cannot_overwrite_concurrent_updates_or_delete_new_matches(self):
-        data = self.payload(overrides={"matches-0-notes": "Stale edit"})
+        data = self.payload(**{"matches-0-notes": "Stale edit"})
         Match.objects.filter(pk=self.email_match.pk).update(notes="Concurrent update")
         response = self.client.post(self.url, data)
         self.assertContains(response, "Reload the page before saving")
@@ -251,7 +198,7 @@ class ResourceEditTests(TestCase):
     def test_partial_failure_rolls_back_url_notes_and_deletion(self):
         data = self.payload(
             url="https://new.example/", attributes=[self.phone.pk, self.alias.pk],
-            confirm_removals="on", overrides={"matches-1-notes": "Changed"},
+            confirm_removals="on", **{"matches-1-notes": "Changed"},
         )
         with patch.object(Match.objects, "bulk_create", side_effect=IntegrityError("synthetic")):
             response = self.client.post(self.url, data)
@@ -259,7 +206,7 @@ class ResourceEditTests(TestCase):
         self.assert_original()
 
     def test_access_csrf_and_inconsistent_resource_are_rejected(self):
-        foreign_url = reverse("oblivio:resource-edit", args=[self.foreign_resource.pk])
+        foreign_url = route("resource-edit", self.foreign_resource.pk)
         self.assertEqual(self.client.get(foreign_url).status_code, 404)
         self.assertEqual(self.client.post(foreign_url, self.payload()).status_code, 404)
         client = Client(enforce_csrf_checks=True)

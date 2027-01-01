@@ -3,16 +3,15 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client
 from django.urls import reverse
-from django.utils import timezone
 
 from oblivio.models import Match, Profile, ProfileAttribute, Resource
 
-from .helpers import editor_payload
+from .helpers import PageTests, editor_payload, reviewed, route
 
 
-class ReleaseWorkflowTests(TestCase):
+class ReleaseWorkflowTests(PageTests):
     password = "synthetic-release-passphrase-42"
 
     @classmethod
@@ -20,9 +19,6 @@ class ReleaseWorkflowTests(TestCase):
         User = get_user_model()
         cls.alice = User.objects.create_user(username="release-alice", password=cls.password)
         cls.bob = User.objects.create_user(username="release-bob", password=cls.password)
-
-    def route(self, name, pk=None):
-        return reverse(f"oblivio:{name}", args=[] if pk is None else [pk])
 
     def post(self, client, url, data):
         return client.post(
@@ -35,7 +31,7 @@ class ReleaseWorkflowTests(TestCase):
         client.get(reverse("login"))
         self.assertRedirects(
             self.post(client, reverse("login"), {"username": user.username, "password": self.password}),
-            self.route("match-list"),
+            route("match-list"),
         )
         return client
 
@@ -47,28 +43,28 @@ class ReleaseWorkflowTests(TestCase):
             patch("socket.socket.connect_ex", side_effect=AssertionError("network forbidden")),
         ):
             client = self.sign_in(self.alice)
-            profile_url = self.route("profile")
+            profile_url = route("profile")
             self.assertContains(client.get(profile_url), "Create your profile")
             self.assertRedirects(self.post(client, profile_url, {"display_name": "Synthetic profile"}), profile_url)
-            self.assertRedirects(self.post(client, self.route("profile-edit"), {"display_name": "Reviewed profile"}), profile_url)
+            self.assertRedirects(self.post(client, route("profile-edit"), {"display_name": "Reviewed profile"}), profile_url)
             profile = Profile.objects.get(owner=self.alice)
             self.assertEqual(profile.display_name, "Reviewed profile")
 
             for kind, value in (("email", "synthetic@example.invalid"), ("alias", "<b>Synthetic alias</b>"),
                                 ("phone", "0100000000")):
-                self.assertRedirects(self.post(client, self.route("attribute-create"), {
+                self.assertRedirects(self.post(client, route("attribute-create"), {
                     "kind": kind, "value": value, "active": "on",
                 }), profile_url)
 
             attributes = list(profile.attributes.order_by("pk"))
-            create = self.route("match-create")
-            inventory = self.route("match-list")
+            create = route("match-create")
+            inventory = route("match-list")
             data = {
                 "url": "https://EXPOSURE.example:443/demo#fragment",
                 "attributes": [a.pk for a in attributes], "notes": "<script>synthetic note</script>",
             }
-            self.assertRedirects(self.post(client, create, data), inventory)
-            self.assertRedirects(self.post(client, create, data), inventory)
+            for _ in range(2):
+                self.assertRedirects(self.post(client, create, data), inventory)
             resource = profile.resources.get()
             self.assertEqual(resource.url, "https://exposure.example/demo")
             matches = list(resource.matches.order_by("pk"))
@@ -78,7 +74,7 @@ class ReleaseWorkflowTests(TestCase):
             self.assertNotContains(client.get(inventory), "synthetic@example.invalid")
             self.assertNotContains(client.get(inventory), "synthetic note")
 
-            edit = self.route("resource-edit", resource.pk)
+            edit = route("resource-edit", resource.pk)
             editor = client.get(edit)
             self.assertEqual(editor.status_code, 200)
             payload = editor_payload(editor.context["form"])
@@ -98,13 +94,13 @@ class ReleaseWorkflowTests(TestCase):
             reviewed_at = positive.validation_at
             self.assertIsNotNone(reviewed_at)
 
-            detail = self.route("match-detail", positive.pk)
+            detail = route("match-detail", positive.pk)
             detail_page = client.get(detail)
             self.assertContains(detail_page, "synthetic@example.invalid")
             self.assertContains(detail_page, "&lt;script&gt;synthetic note&lt;/script&gt;")
             self.assertNotContains(detail_page, "<script>synthetic note</script>")
 
-            resolution = self.route("match-resolution", positive.pk)
+            resolution = route("match-resolution", positive.pk)
             for action, note in (("remove", "Removed manually"), ("reopen", "Reopened manually"),
                                  ("remove", "Removed again")):
                 confirmation = client.get(resolution)
@@ -127,7 +123,7 @@ class ReleaseWorkflowTests(TestCase):
             self.assertEqual([row.record.pk for row in filtered.context["table"].paginated_rows], [positive.pk])
             self.assertContains(filtered, '5<span class="visually-hidden"> active filters')
 
-            delete = self.route("match-delete", discovered.pk)
+            delete = route("match-delete", discovered.pk)
             confirmation = client.get(delete)
             self.assertTrue(Match.objects.filter(pk=discovered.pk).exists())
             self.assertRedirects(self.post(client, delete, {
@@ -147,21 +143,17 @@ class ReleaseWorkflowTests(TestCase):
             profile = Profile.objects.create(owner=user, display_name=f"{user.username} profile")
             attribute = ProfileAttribute.objects.create(profile=profile, kind="alias", value=f"{user.username} private")
             resource = Resource.objects.create(profile=profile, url=f"https://{user.username}.example/")
-            match = Match.objects.create(
-                resource=resource, attribute=attribute, notes=f"{user.username} private note",
-                validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE, validation_at=timezone.now(),
-            )
+            match = reviewed(resource, attribute, notes=f"{user.username} private note")
             records[user.pk] = (profile, attribute, resource, match)
 
         for user, other in ((self.alice, self.bob), (self.bob, self.alice)):
             client = clients[user.pk]
             profile, attribute, resource, match = records[user.pk]
             foreign_profile, foreign_attribute, foreign_resource, foreign_match = records[other.pk]
-            self.assertNotContains(client.get(self.route("profile")), foreign_attribute.value)
-            inventory = client.get(self.route("match-list"), {"profile": foreign_profile.pk, "owner": other.pk})
+            self.assertNotContains(client.get(route("profile")), foreign_attribute.value)
+            inventory = client.get(route("match-list"), {"profile": foreign_profile.pk, "owner": other.pk})
             self.assertContains(inventory, resource.url)
-            self.assertNotContains(inventory, foreign_resource.url)
-            self.assertNotContains(inventory, attribute.value)
+            self.assertHides(inventory, foreign_resource.url, attribute.value)
 
             for name, own, foreign in (
                 ("attribute-edit", attribute, foreign_attribute), ("attribute-delete", attribute, foreign_attribute),
@@ -170,24 +162,24 @@ class ReleaseWorkflowTests(TestCase):
                 ("match-delete", match, foreign_match),
             ):
                 with self.subTest(user=user.username, route=name):
-                    own_url = self.route(name, own.pk)
-                    foreign_url = self.route(name, foreign.pk)
+                    own_url = route(name, own.pk)
+                    foreign_url = route(name, foreign.pk)
                     self.assertEqual(client.get(own_url).status_code, 302 if name == "match-edit" else 200)
                     self.assertEqual(client.get(foreign_url).status_code, 404)
                     expected = 405 if name in ("match-detail", "match-edit") else 404
                     self.assertEqual(self.post(client, foreign_url, {"note": "Forbidden"}).status_code, expected)
 
             for url in [
-                self.route("profile"), self.route("profile-edit"), self.route("profile-delete"),
-                self.route("attribute-create"), self.route("attribute-edit", attribute.pk),
-                self.route("attribute-delete", attribute.pk), self.route("match-create"),
-                self.route("resource-edit", resource.pk), self.route("match-resolution", match.pk),
-                self.route("match-delete", match.pk), reverse("logout"),
+                route("profile"), route("profile-edit"), route("profile-delete"),
+                route("attribute-create"), route("attribute-edit", attribute.pk),
+                route("attribute-delete", attribute.pk), route("match-create"),
+                route("resource-edit", resource.pk), route("match-resolution", match.pk),
+                route("match-delete", match.pk), reverse("logout"),
             ]:
                 with self.subTest(user=user.username, csrf=url):
                     self.assertEqual(client.post(url, {}).status_code, 403)
 
-            forbidden = self.post(client, self.route("match-create"), {
+            forbidden = self.post(client, route("match-create"), {
                 "url": "https://forged.example/", "attributes": [foreign_attribute.pk],
             })
             self.assertEqual(forbidden.status_code, 200)

@@ -18,20 +18,12 @@ class ProfileAttributeFilter(InventoryFilter):
             return self.queryset.none()
         return super().qs
 
-    kind = django_filters.ChoiceFilter(
-        label="Type",
-        choices=ProfileAttribute.Kind.choices,
-        empty_label="All types",
-    )
+    kind = django_filters.ChoiceFilter(label="Type", choices=ProfileAttribute.Kind.choices, empty_label="All types")
     active = django_filters.TypedChoiceFilter(
         label="Status",
         choices=(("", "All statuses"), ("true", "Active"), ("false", "Inactive")),
         coerce=lambda value: value == "true",
     )
-
-    class Meta:
-        model = ProfileAttribute
-        fields = ("kind", "active")
 
 
 class MatchFilter(InventoryFilter):
@@ -52,10 +44,6 @@ class MatchFilter(InventoryFilter):
         choices=(("removed", "Removed"), ("not_removed", "Not removed"),
                  ("not_applicable", "Not applicable")),
     )
-
-    class Meta:
-        model = Match
-        fields = ("url", "site", "kind", "validation_status", "removal")
 
     def filter_site(self, queryset, name, value):
         # Resource.hostname is derived from the canonical URL, not a database field.

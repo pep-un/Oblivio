@@ -1,9 +1,7 @@
 {% load django_bootstrap5 %}
 {% bootstrap_form_errors form type="non_fields" %}
 {% for field in form %}
-  {% if field.is_hidden %}
-    {{ field }}{{ field.errors }}
-  {% elif field.use_fieldset %}
+  {% if field.use_fieldset %}
     <fieldset class="row mb-3">
       <legend class="col-sm-4 col-form-label">{{ field.label }}</legend>
       <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}</div>
@@ -14,18 +12,12 @@
         {{ field.label_tag }}
         {% if field.name in form.contextual_help_fields %}
           <details class="d-inline-block position-relative">
-            <summary class="label-help rounded-circle border text-secondary" aria-label="Help for {{ field.label }}" title="{{ field.help_text }}">?</summary>
-            <div class="label-help-panel bg-body border rounded shadow-sm p-2 small" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>
+            <summary class="label-help d-inline-flex align-items-center justify-content-center fw-semibold rounded-circle border text-secondary" aria-label="Help for {{ field.label }}" title="{{ field.help_text }}">?</summary>
+            <div class="label-help-panel position-absolute top-100 start-0 z-3 bg-body border rounded shadow-sm p-2 small" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>
           </details>
         {% endif %}
       </div>
-      <div class="col-sm-8{% if field.field.widget.input_type == 'checkbox' %} pt-2{% endif %}">
-        {% if field.name in form.contextual_help_fields %}
-          {% bootstrap_field field show_label="skip" show_help=False wrapper_class="mb-0" %}
-        {% else %}
-          {% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}
-        {% endif %}
-      </div>
+      <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" show_help=False wrapper_class="mb-0" %}</div>
     </div>
   {% else %}
     {% bootstrap_field field layout="horizontal" %}
