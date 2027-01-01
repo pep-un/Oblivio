@@ -59,10 +59,8 @@ class MatchCreationTests(PageTests):
         self.ids = [attribute.pk for attribute in self.attributes]
 
     def submit(self, url="https://EXAMPLE.org:443#section", attributes=None, **data):
-        return self.client.post(
-            self.url, {"url": url, "attributes": self.ids if attributes is None else attributes,
-                       "notes": "Synthetic note", **data}
-        )
+        ids = self.ids if attributes is None else attributes
+        return self.client.post(self.url, {"url": url, "attributes": ids, "notes": "Synthetic note", **data})
 
     def assert_empty(self):
         self.assertFalse(Resource.objects.exists())
@@ -73,10 +71,9 @@ class MatchCreationTests(PageTests):
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "widgets/form.html")
         self.assertContains(response, 'type="checkbox"', count=3)
-        self.assertContains(response, "Email: work@example.invalid (Work)")
-        self.assertContains(response, "&lt;script&gt;synthetic&lt;/script&gt;")
+        self.assertShows(response, "Email: work@example.invalid (Work)", "&lt;script&gt;synthetic&lt;/script&gt;",
+                         'name="csrfmiddlewaretoken"')
         self.assertHides(response, "<script>", "foreign synthetic", "inactive synthetic")
-        self.assertContains(response, 'name="csrfmiddlewaretoken"')
         self.assert_empty()
 
     def test_create_three_with_no_network_and_duplicate_submission(self):

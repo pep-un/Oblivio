@@ -8,6 +8,7 @@ urlpatterns = [
     path("", views.FoundationView.as_view(), name="foundation"),
     path("matches/", views.MatchListView.as_view(), name="match-list"),
     path("matches/new/", views.MatchCreateView.as_view(), name="match-create"),
+    path("matches/new/<int:pk>/", views.MatchCreateView.as_view(require_profile=True), name="match-continue"),
     path("matches/<int:pk>/", views.ResourceDetailView.as_view(by_match=True), name="match-detail"),
     path("matches/<int:pk>/validation/", views.MatchValidationView.as_view(), name="match-validation"),
     path("matches/<int:pk>/resolution/", views.MatchResolutionView.as_view(), name="match-resolution"),

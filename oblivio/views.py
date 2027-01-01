@@ -239,8 +239,12 @@ class MatchCreateView(MatchWriteMixin, ProfileAccessMixin, FormView):
     cancel_url = success_url = reverse_lazy("oblivio:match-list")
 
     def get_form_kwargs(self):
-        return super().get_form_kwargs() | {"profile": self.profile, "page": self.request.GET.get("page")}
+        initial = {"url": get_object_or_404(self.profile.resources, **self.kwargs).url} if self.kwargs else {}
+        return super().get_form_kwargs() | dict(initial=initial, profile=self.profile, page=self.request.GET.get("page"))
 
     def save_matches(self, form):
         created, existing = self.profile.create_matches(**form.cleaned_data)
+        if "continue" in self.request.POST and form.page.has_next():
+            pk = get_object_or_404(self.profile.resources, url=form.instance.url).pk
+            self.success_url = reverse("oblivio:match-continue", args=[pk], query={"page": form.page.next_page_number()})
         return f"Matches created: {created}. Already existing: {existing}."

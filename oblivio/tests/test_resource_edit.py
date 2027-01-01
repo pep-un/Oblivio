@@ -231,7 +231,11 @@ class ResourceEditTests(InventoryTests):
         self.profile.create_matches(url=self.resource.url, attributes=attrs)
         create = self.client.get(route("match-create"), {"page": 2})
         self.assertContains(create, 'type="checkbox"', count=100)
-        self.assertContains(create, "Submit one page at a time")
+        self.assertShows(create, "Submit one page at a time", "Save and continue")
+        batch = {"url": self.resource.url, "attributes": [attrs[0].pk], "continue": "1"}
+        result = self.client.post(route("match-create"), batch, follow=True)
+        self.assertEqual(result.context["form"]["url"].value(), self.resource.url)
+        self.assertEqual(result.context["form"].page.number, 2)
         page = self.url + "?page=2"
         form = self.client.get(page).context["form"]
         data = editor_payload(form)

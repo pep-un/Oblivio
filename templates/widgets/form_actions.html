@@ -1,4 +1,5 @@
 <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
   {% if cancel_url %}<a class="btn btn-outline-secondary oblivio-action" href="{{ cancel_url }}">Cancel</a>{% endif %}
   <button class="btn {% if destructive %}btn-danger{% else %}btn-primary{% endif %} oblivio-action" type="submit">{% if destructive %}<span class="bi bi-trash" aria-hidden="true"></span> {% endif %}{{ label }}</button>
+  {% if form.page.has_next %}<button class="btn btn-outline-primary" name="continue" value="1">Save and continue</button>{% endif %}
 </div>

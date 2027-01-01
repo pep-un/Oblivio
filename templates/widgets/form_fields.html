@@ -1,21 +1,19 @@
 {% load django_bootstrap5 %}
-{% bootstrap_form_errors form type="non_fields" %}
-{% for field in form %}
-  {% if field.use_fieldset %}
-    {% if form.page.has_other_pages %}
-      <p>Submit one page at a time. Use the same URL to add more matches.</p>
-      {% bootstrap_pagination form.page %}
-    {% elif form.page.paginator.count == 0 %}
-      <div class="alert alert-info">
-        {{ view.profile|yesno:"Add or activate at least one personal data attribute before adding matches.,Create your profile before adding matches." }}
-        <a class="alert-link" href="{% url 'oblivio:profile' %}">{{ view.profile|yesno:"Manage attributes,Create profile" }}</a>
-      </div>
-    {% endif %}
-    <fieldset class="row mb-3">
-      <legend class="col-sm-4 col-form-label">{{ field.label }}</legend>
-      <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}</div>
-    </fieldset>
-  {% elif field.field.widget.input_type == "checkbox" or field.name == "label" %}
+{% if form.attributes %}
+  {% if form.page.has_other_pages %}
+    <p>Submit one page at a time. Choose “Save and continue” to keep this URL for the next page.</p>
+    {% bootstrap_pagination form.page %}
+  {% elif not form.page %}
+    <p class="alert alert-info">{{ view.profile|yesno:"Add or activate at least one personal data attribute before adding matches.,Create your profile before adding matches." }}
+      <a class="alert-link" href="{% url 'oblivio:profile' %}">{{ view.profile|yesno:"Manage attributes,Create profile" }}</a></p>
+  {% endif %}
+  <fieldset class="row mb-3">
+    <legend class="col-sm-4 col-form-label">{{ form.attributes.label }}</legend>
+    <div class="col-sm-8 pt-2">{% bootstrap_field form.attributes show_label="skip" wrapper_class="mb-0" %}</div>
+  </fieldset>
+{% else %}
+  {% for field in form.visible_fields %}
+    {% if field.name == "label" or field.name == "active" %}
     <div class="row mb-3">
       <div class="col-sm-4 col-form-label">
         {{ field.label_tag }}
@@ -28,7 +26,6 @@
       </div>
       <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" show_help=False wrapper_class="mb-0" %}</div>
     </div>
-  {% else %}
-    {% bootstrap_field field layout="horizontal" %}
-  {% endif %}
-{% endfor %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
