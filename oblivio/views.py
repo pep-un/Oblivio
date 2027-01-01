@@ -11,14 +11,14 @@ from django.utils.functional import cached_property
 from django.views.generic import CreateView, DeleteView, DetailView, FormView, RedirectView, UpdateView
 from django_tables2 import SingleTableView
 
-from .filters import ProfileAttributeFilter
+from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
-    BulkValidationForm, MatchCreateForm, MatchRowForm, ProfileAttributeForm,
+    BulkValidationForm, MatchCreateForm, MatchResolutionForm, MatchRevisionForm, MatchRowForm, ProfileAttributeForm,
     ProfileForm, ResourceEditForm,
 )
 from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
 from .models import Match, Profile, ProfileAttribute, Resource
-from .services import create_matches, update_resource_matches
+from .services import create_matches, delete_match, resource_revision, update_match_resolution, update_resource_matches
 from .tables import MatchTable, ProfileAttributeTable
 
 
@@ -216,7 +216,17 @@ class MatchListView(MatchQuerySetMixin, SingleTableView):
     table_class = MatchTable
 
     def get_queryset(self):
-        return super().get_queryset().order_by("-created_at", "-pk")
+        queryset = super().get_queryset().order_by("-created_at", "-pk")
+        self.match_filter = MatchFilter(self.request.GET or None, queryset=queryset)
+        if self.match_filter.is_bound and not self.match_filter.is_valid():
+            return queryset.none()
+        return self.match_filter.qs
+
+    def get_table_kwargs(self):
+        filtered = self.match_filter.is_bound and (
+            not self.match_filter.is_valid() or self.match_filter.form.has_changed()
+        )
+        return {"empty_text": "No matches match these filters." if filtered else "No matches yet."}
 
     def get_table(self, **kwargs):
         # Keep the page size fixed; django-tables2's default RequestConfig also
@@ -233,6 +243,7 @@ class MatchListView(MatchQuerySetMixin, SingleTableView):
             page_wide=True,
             page_compact=True,
             profile=self.profile,
+            match_filter=self.match_filter,
             source_url=settings.OBLIVIO_SOURCE_URL,
             **kwargs,
         )
@@ -249,6 +260,101 @@ class MatchDetailView(MatchQuerySetMixin, DetailView):
             page_compact=True,
             **kwargs,
         )
+
+
+class MatchResolutionView(MatchQuerySetMixin, FormPageMixin, UpdateView):
+    form_class = MatchResolutionForm
+    http_method_names = ["get", "post", "head", "options"]
+    heading_compact = True
+
+    def get_object(self, queryset=None):
+        match = super().get_object(queryset)
+        if match.validation_status != Match.ValidationStatus.CONFIRMED_POSITIVE:
+            raise Http404("Resolution unavailable.")
+        return match
+
+    @property
+    def page_heading(self):
+        return "Reopen match" if self.object.is_resolved else "Mark match removed"
+
+    @property
+    def submit_label(self):
+        return "Reopen" if self.object.is_resolved else "Mark removed"
+
+    @property
+    def cancel_url(self):
+        return self.get_success_url()
+
+    def get_success_url(self):
+        return reverse_lazy("oblivio:match-detail", args=[self.object.pk])
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            form_notice=f"{self.object.attribute.get_kind_display()} at {self.object.resource.url}",
+            form_notice_url=self.get_success_url(),
+            form_notice_link="Match details",
+            **kwargs,
+        )
+
+    def form_valid(self, form):
+        try:
+            update_match_resolution(
+                profile=self.profile, match_id=self.object.pk,
+                revision=form.cleaned_data["revision"], action=form.cleaned_data["action"],
+                note=form.cleaned_data["note"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "The database is busy. Please try again.")
+            return self.form_invalid(form)
+        messages.success(self.request, "Match resolution updated.")
+        return redirect(self.get_success_url())
+
+
+class MatchDeleteView(MatchQuerySetMixin, FormPageMixin, DeleteView):
+    form_class = MatchRevisionForm
+    http_method_names = ["get", "post", "head", "options"]
+    page_heading = submit_label = "Delete match"
+    success_url = reverse_lazy("oblivio:match-list")
+
+    @property
+    def cancel_url(self):
+        return reverse_lazy("oblivio:match-detail", args=[self.object.pk])
+
+    def get_initial(self):
+        return super().get_initial() | {
+            "revision": resource_revision(self.object.resource, [self.object])
+        }
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            confirmation_text=(
+                f"Delete the {self.object.attribute.get_kind_display()} match at "
+                f"{self.object.resource.url}? Its notes and validation/removal state "
+                "will be permanently deleted. The URL, profile attribute and other matches remain."
+            ),
+            **kwargs,
+        )
+
+    def form_valid(self, form):
+        try:
+            delete_match(
+                profile=self.profile, match_id=self.object.pk, revision=form.cleaned_data["revision"]
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "The database is busy. Please try again.")
+            return self.form_invalid(form)
+        messages.success(self.request, "Match deleted.")
+        return redirect(self.success_url)
 
 
 class MatchEditRedirectView(MatchQuerySetMixin, DetailView):

@@ -93,12 +93,23 @@ class MatchTable(tables.Table):
         return record.get_removal_display()
 
     def render_actions(self, record):
+        actions = [
+            {"url": reverse("oblivio:match-detail", args=[record.pk]),
+             "label": "View match details", "title": "Details", "icon": "eye"},
+            {"url": reverse("oblivio:resource-edit", args=[record.resource_id]),
+             "label": "Edit matches at this URL", "title": "Edit", "icon": "pencil"},
+        ]
+        if record.validation_status == Match.ValidationStatus.CONFIRMED_POSITIVE:
+            title = "Reopen" if record.is_resolved else "Mark removed"
+            actions.append({
+                "url": reverse("oblivio:match-resolution", args=[record.pk]),
+                "label": title, "title": title,
+                "icon": "arrow-counterclockwise" if record.is_resolved else "check-circle",
+            })
+        actions.append({
+            "url": reverse("oblivio:match-delete", args=[record.pk]),
+            "label": "Delete match", "title": "Delete", "icon": "trash",
+        })
         return render_to_string("widgets/row_actions.html", {
-            "group_label": "Match actions",
-            "actions": [
-                {"url": reverse("oblivio:match-detail", args=[record.pk]),
-                 "label": "View match details", "title": "Details", "icon": "eye"},
-                {"url": reverse("oblivio:resource-edit", args=[record.resource_id]),
-                 "label": "Edit matches at this URL", "title": "Edit", "icon": "pencil"},
-            ],
+            "group_label": "Match actions", "actions": actions,
         })

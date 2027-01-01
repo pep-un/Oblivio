@@ -143,11 +143,15 @@ After successful validation, a service receives the profile, canonical URL and v
 
 Use a scoped Resource update view at /resources/:id/edit/ (the former match edit route redirects to it). Reuse the URL/checkbox fields of the add form and the shared field widget. A Django formset presents the existing matches' validation, notes and bulk-selection controls; a bulk form can explicitly assign one validation status to selected or all retained rows. Recheck the exact match IDs, profile, active or already-linked attributes and an opaque revision covering the resource and matches in one atomic service. Require confirmed removal of unchecked associations and at least one selected attribute; create newly selected matches in DISCOVERED state with empty notes. Reject canonical URL conflicts instead of merging histories, reset unchanged validation and previous resolution on URL change, and preserve notes unless edited. Manual validation updates validation_at for confirmed states, clears it in DISCOVERED and clears resolution when leaving confirmed positive. Do not fetch any URL. Redirect back to the resource editor after saving.
 
+### Match review and deletion
+
+Use a scoped MatchFilter on the existing inventory queryset (attribute type, validation status and removal state). Treat removed and not removed as positive validation only; not applicable covers discovered and confirmed negative. Invalid choices return no rows and open the shared filter dropdown. Preserve active filters across the bounded pagination. The resource editor provides manual validation, so no duplicate standalone validation form is needed. Use a scoped resolution update form with explicit remove/reopen action, required note and opaque match revision; services recheck profile, revision and positive/current resolution state inside a transaction, append the UTC action note without replacing old notes, and update only resolved_at, notes and updated_at. The dedicated DeleteView requires a current revision and confirmed POST/CSRF; delete only the match, preserving the resource, attribute and other associations. No Case/Event model or external requests at this stage.
+
 ### Routes by release
 
 | Release | Routes / operations |
 |---|---|
-| 0.1 | /accounts/login/ (GET/POST), /accounts/logout/ (POST), /profile/ and /profile/attributes/ (list/create/edit/delete), /matches/ (list), /matches/new/, /matches/:id/, /matches/:id/edit/ (redirect to /resources/:id/edit/), /resources/:id/edit/, /matches/:id/validate/, /matches/:id/resolution/, /matches/:id/delete/, /admin/. |
+| 0.1 | /accounts/login/ (GET/POST), /accounts/logout/ (POST), /profile/ and /profile/attributes/ (list/create/edit/delete), /matches/ (list), /matches/new/, /matches/:id/, /matches/:id/edit/ (redirect to /resources/:id/edit/), /resources/:id/edit/, /matches/:id/resolution/, /matches/:id/delete/, /admin/. |
 | 0.2 | /cases/ (list/create/detail/edit/delete), /cases/:id/events/, /cases/:id/resolution/, /cases/:id/correspondence/; attachment/detachment through case edit. |
 | 0.3 | /organizations/ CRUD, /resources/import/ and /resources/:id/check/ (POST schedules a check), scoped document downloads from case correspondence. |
 | 0.4 | /search/ (preview, confirm, results and import selection). |

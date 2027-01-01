@@ -29,7 +29,8 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 
 The project currently provides authentication, profile management, manual match creation,
 a paginated match inventory, individual details and shared resource editing.
-Filtering, manual resolution/reopening and dedicated deletion actions are deferred to OB-05. Python 3.12+ is required.
+The inventory supports type, validation and removal filters, manual resolution/reopening
+and confirmed match deletion. Case management remains a later release. Python 3.12+ is required.
 
 ```sh
 python3.12 -m venv .venv
@@ -62,6 +63,12 @@ Save applies all changes atomically. Confirm before deleting unchecked matches; 
 checked attributes create discovered matches with empty notes. Changing the URL
 clears prior removal dates and resets unchanged validation to discovered. URL conflicts
 and stale edits are rejected rather than silently merging or overwriting records.
+
+Use **Filters** in the inventory to combine type, validation and removal state.
+For confirmed positive matches, use **Mark removed** or **Reopen** from the list
+or details and enter a note. The note is appended to existing notes with a UTC
+action timestamp. A negative match is not a removed match. Delete a match only
+after confirmation; its resource, profile attribute and sibling matches remain.
 
 To run the checks from the repository root:
 

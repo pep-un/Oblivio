@@ -79,11 +79,11 @@ class MatchListTests(TestCase):
             resolved_at=timezone.now(),
         )
         response = self.client.get(self.url)
-        self.assertContains(response, "Confirmed positive", count=2)
-        self.assertContains(response, "Confirmed negative", count=1)
-        self.assertContains(response, ">Removed<", count=1)
-        self.assertContains(response, ">Not removed<", count=1)
-        self.assertContains(response, ">Not applicable<", count=1)
+        self.assertContains(response, ">Confirmed positive</td>", count=2)
+        self.assertContains(response, ">Confirmed negative</td>", count=1)
+        self.assertContains(response, ">Removed</td>", count=1)
+        self.assertContains(response, ">Not removed</td>", count=1)
+        self.assertContains(response, ">Not applicable</td>", count=1)
 
     def test_match_column_widths_are_applied_to_headers_and_cells(self):
         self.create_match("https://own.example/long-url", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
