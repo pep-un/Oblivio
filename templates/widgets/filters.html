@@ -1,5 +1,5 @@
-{% load django_bootstrap5 %}
-{% with active_count=filter.active_count %}
+{% load django_bootstrap5 oblivio_widgets %}
+{% with active_count=filter.form|active_filter_count %}
   <details class="dropdown filter-dropdown d-inline-block"{% if filter.form.errors %} open{% endif %}>
     <summary class="btn btn-outline-secondary dropdown-toggle">
       <span class="bi bi-funnel" aria-hidden="true"></span> Filters
