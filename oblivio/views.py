@@ -499,6 +499,7 @@ class ResourceEditView(OwnerScopedQuerySetMixin, UpdateView):
             page_compact=True,
             match_formset=self.match_formset,
             match_rows=rows,
+            resource_matches=self.matches,
             bulk_form=self.bulk_form,
             **kwargs,
         )
