@@ -40,7 +40,7 @@ class FoundationViewTests(TestCase):
         self.assertContains(response, "https://example.org/source")
         self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")
         self.assertNotContains(response, "cdn.jsdelivr.net")
-        self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+        self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertIsNotNone(finders.find("vendor/bootstrap/bootstrap.min.css"))

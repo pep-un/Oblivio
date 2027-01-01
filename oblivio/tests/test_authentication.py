@@ -89,6 +89,33 @@ class AuthenticationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertNotIn(SESSION_KEY, client.session)
 
+    def test_browser_form_origins_are_checked_without_nulling_same_origin(self):
+        client = Client(enforce_csrf_checks=True)
+        response = client.get(reverse("login"))
+        self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
+        credentials = {
+            "username": self.alice.username,
+            "password": "synthetic-alice-password",
+            "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+        }
+        for origin in ("null", "https://example.invalid"):
+            with self.subTest(origin=origin):
+                response = client.post(reverse("login"), credentials, HTTP_ORIGIN=origin)
+                self.assertEqual(response.status_code, 403)
+                self.assertNotIn(SESSION_KEY, client.session)
+
+        response = client.post(reverse("login"), credentials, HTTP_ORIGIN="http://testserver")
+        self.assertRedirects(response, reverse("oblivio:foundation"))
+        self.assertIn(SESSION_KEY, client.session)
+        client.get(reverse("oblivio:foundation"))
+        response = client.post(
+            reverse("logout"),
+            {"csrfmiddlewaretoken": client.cookies["csrftoken"].value},
+            HTTP_ORIGIN="http://testserver",
+        )
+        self.assertRedirects(response, reverse("login"))
+        self.assertNotIn(SESSION_KEY, client.session)
+
     def test_no_public_registration_or_password_reset_route(self):
         for url in ("/accounts/register/", "/accounts/signup/", "/accounts/password_reset/"):
             with self.subTest(url=url):

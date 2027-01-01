@@ -178,7 +178,7 @@ Define a SearchProvider protocol or abstract class with search(query) returning 
 
 ## 6. Local development and data security
 
-- Use Django Auth sessions/password hashing, CSRF, explicit loopback allowed hosts and a secret key supplied through the process environment. The local development server uses DEBUG=True: keep it on loopback and do not expose it to other hosts. Set Referrer-Policy: no-referrer. External links use noopener/noreferrer; no external asset CDN or telemetry.
+- Use Django Auth sessions/password hashing, CSRF, explicit loopback allowed hosts and a secret key supplied through the process environment. The local development server uses DEBUG=True: keep it on loopback and do not expose it to other hosts. Retain Django’s default same-origin referrer policy so same-origin HTML form submissions preserve their origin for CSRF checks. External links use noopener/noreferrer; no external asset CDN or telemetry.
 - SQLite uses a persistent local file at db.sqlite3 by default. Keep transactions short. SQLite is not encrypted by default; restrict permissions and protect local storage and backups. Use SQLite's backup API for consistent copies and verify restoration with the application stopped.
 - Validate DJANGO_SECRET_KEY, optional DATABASE_PATH and TIME_ZONE. Document local startup, upgrades, backup/restore and, from 0.3, the scheduled command.
 - Use Django’s standard logging during local development. Do not include profile values, raw provider queries, correspondence or private comments in application-generated log messages. Error messages must not disclose other accounts or secrets.
