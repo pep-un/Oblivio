@@ -10,9 +10,9 @@
 <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %}>
   {% csrf_token %}
   {% firstof confirmation_text view.delete_label as destructive %}
-  {% bootstrap_form form layout="horizontal" exclude="attributes,label,active" %}
+  {% bootstrap_form form layout="horizontal" exclude=custom_fields|default:"" %}
   {% for hidden in form.hidden_fields %}{{ hidden.errors }}{% endfor %}
-  {% if form.label or form.attributes %}{% include "widgets/form_fields.html" %}{% endif %}
+  {% if fields_template %}{% include fields_template %}{% endif %}
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   {% firstof view.cancel_url object.get_absolute_url as cancel_url %}
   {% firstof submit_label view.delete_label view.submit_label as label %}

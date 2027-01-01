@@ -80,6 +80,7 @@ class ProfileView(ProfileFormMixin, UpdateView):
 
 class AttributeView(ProfileFormMixin, UpdateView):
     form_class = ProfileAttributeForm
+    extra_context = {"fields_template": "widgets/attribute_fields.html", "custom_fields": "label,active"}
     page_title = "Personal information"
     page_heading = "Edit attribute"
 
@@ -227,6 +228,7 @@ class ResourceEditView(MatchWriteMixin, ProfileAccessMixin, UpdateView):
 class MatchCreateView(MatchWriteMixin, ProfileAccessMixin, FormView):
     require_profile = False
     form_class = MatchCreateForm
+    extra_context = {"fields_template": "widgets/match_creation_fields.html", "custom_fields": "attributes"}
     page_heading = submit_label = "Add matches"
     cancel_url = success_url = reverse_lazy("oblivio:match-list")
 
