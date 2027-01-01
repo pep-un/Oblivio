@@ -14,7 +14,8 @@ class MatchDetailsTests(TestCase):
     def setUpTestData(cls):
         cls.user, cls.profile = create_owner("detail-owner", "Owner")
         cls.other, cls.foreign = create_owner("detail-other", "Other")
-        cls.attribute = cls.profile.attributes.create(kind="email", value="personal@example.invalid",
+        cls.attribute = cls.profile.attributes.create(
+            kind="email", value="personal@example.invalid",
             label="Work", active=False,
         )
         cls.foreign_attribute = cls.foreign.attributes.create(kind="alias", value="foreign-private-value")

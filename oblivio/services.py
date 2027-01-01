@@ -192,7 +192,7 @@ def update_match_resolution(*, profile: Profile, match_id: int, revision: str, a
     if not note:
         raise ValidationError("Enter a note for this action.")
     now = timezone.now()
-    if action == "remove" and match.can_resolve:
+    if action == "remove" and not match.is_resolved:
         match.resolved_at = now
         label = "Marked removed"
     elif action == "reopen" and match.is_resolved:

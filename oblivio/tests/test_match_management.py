@@ -84,7 +84,8 @@ class MatchManagementTests(TestCase):
 
     def test_plain_text_url_and_site_filters_combine_and_count(self):
         url_match = Match.objects.create(
-            resource=self.profile.resources.create(url="https://News.Example/path/OWN.example?search=ALPHA"), attribute=self.email,
+            resource=self.profile.resources.create(url="https://News.Example/path/OWN.example?search=ALPHA"),
+            attribute=self.email,
         )
         ids, response = self.filtered_ids(url="  alpha  ")
         self.assertEqual(ids, {url_match.pk})
@@ -108,10 +109,12 @@ class MatchManagementTests(TestCase):
 
     def test_site_is_literal_hostname_only_including_ipv6(self):
         special = Match.objects.create(
-            resource=self.profile.resources.create(url="https://news.example:8443/path?query=own.example"), attribute=self.email,
+            resource=self.profile.resources.create(url="https://news.example:8443/path?query=own.example"),
+            attribute=self.email,
         )
         ipv6 = Match.objects.create(
-            resource=self.profile.resources.create(url="http://[2001:DB8::1]:9090/"), attribute=self.email,
+            resource=self.profile.resources.create(url="http://[2001:DB8::1]:9090/"),
+            attribute=self.email,
         )
         for query, expected in (
             ("NEWS.EX", {special.pk}), ("8443", set()), ("path", set()),

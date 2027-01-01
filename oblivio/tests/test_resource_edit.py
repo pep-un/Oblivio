@@ -17,7 +17,8 @@ class ResourceEditTests(TestCase):
     def setUpTestData(cls):
         cls.user, cls.profile = create_owner("edit-owner", "Owner")
         cls.other, cls.foreign = create_owner("edit-foreign", "Other")
-        cls.email = cls.profile.attributes.create(kind="email", value="personal@example.invalid",
+        cls.email = cls.profile.attributes.create(
+            kind="email", value="personal@example.invalid",
             label="Work", active=False,
         )
         cls.phone = cls.profile.attributes.create(kind="phone", value="0123456789")

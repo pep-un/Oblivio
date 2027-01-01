@@ -17,7 +17,8 @@ class MatchListTests(TestCase):
     def setUpTestData(cls):
         cls.user, cls.profile = create_owner("inventory-test", "Inventory")
         cls.other, cls.foreign = create_owner("inventory-foreign", "Foreign")
-        cls.attribute = cls.profile.attributes.create(kind="email", value="private@example.invalid",
+        cls.attribute = cls.profile.attributes.create(
+            kind="email", value="private@example.invalid",
             label="Confidential label",
         )
         cls.foreign_attribute = cls.foreign.attributes.create(kind="alias", value="Foreign private value")
