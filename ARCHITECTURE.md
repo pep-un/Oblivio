@@ -139,11 +139,15 @@ Use a regular Django Form with URLField, optional notes, and required ModelMulti
 
 After successful validation, a service receives the profile, canonical URL and validated attributes. Recheck ownership/activity inside transaction.atomic; create/reuse Resource, then create/reuse each unique Match in DISCOVERED state. Handle uniqueness races without overwriting existing records. Apply notes only to newly created matches. Any invalid selection or failed write rolls back the complete operation; on success use POST-redirect-GET with created/existing counts. If there are no active attributes, prompt the user to create one.
 
+### Shared resource editor
+
+Use a scoped Resource update view at /resources/:id/edit/ (the former match edit route redirects to it). Reuse the URL/checkbox fields of the add form and the shared field widget. A Django formset presents the existing matches' validation, notes and bulk-selection controls; a bulk form can explicitly assign one validation status to selected or all retained rows. Recheck the exact match IDs, profile, active or already-linked attributes and an opaque revision covering the resource and matches in one atomic service. Require confirmed removal of unchecked associations and at least one selected attribute; create newly selected matches in DISCOVERED state with empty notes. Reject canonical URL conflicts instead of merging histories, reset unchanged validation and previous resolution on URL change, and preserve notes unless edited. Manual validation updates validation_at for confirmed states, clears it in DISCOVERED and clears resolution when leaving confirmed positive. Do not fetch any URL. Redirect back to the resource editor after saving.
+
 ### Routes by release
 
 | Release | Routes / operations |
 |---|---|
-| 0.1 | /accounts/login/ (GET/POST), /accounts/logout/ (POST), /profile/ and /profile/attributes/ (list/create/edit/delete), /matches/ (list), /matches/new/, /matches/:id/, /matches/:id/edit/, /matches/:id/validate/, /matches/:id/resolution/, /matches/:id/delete/, /admin/. |
+| 0.1 | /accounts/login/ (GET/POST), /accounts/logout/ (POST), /profile/ and /profile/attributes/ (list/create/edit/delete), /matches/ (list), /matches/new/, /matches/:id/, /matches/:id/edit/ (redirect to /resources/:id/edit/), /resources/:id/edit/, /matches/:id/validate/, /matches/:id/resolution/, /matches/:id/delete/, /admin/. |
 | 0.2 | /cases/ (list/create/detail/edit/delete), /cases/:id/events/, /cases/:id/resolution/, /cases/:id/correspondence/; attachment/detachment through case edit. |
 | 0.3 | /organizations/ CRUD, /resources/import/ and /resources/:id/check/ (POST schedules a check), scoped document downloads from case correspondence. |
 | 0.4 | /search/ (preview, confirm, results and import selection). |

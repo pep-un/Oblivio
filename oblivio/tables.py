@@ -89,7 +89,7 @@ class MatchTable(tables.Table):
             "actions": [
                 {"url": reverse("oblivio:match-detail", args=[record.pk]),
                  "label": "View match details", "title": "Details", "icon": "eye"},
-                {"url": reverse("oblivio:match-edit", args=[record.pk]),
-                 "label": "Edit match", "title": "Edit", "icon": "pencil"},
+                {"url": reverse("oblivio:resource-edit", args=[record.resource_id]),
+                 "label": "Edit matches at this URL", "title": "Edit", "icon": "pencil"},
             ],
         })

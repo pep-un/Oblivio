@@ -1,5 +1,10 @@
+from secrets import compare_digest
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from .models import Match, Profile, ProfileAttribute, Resource
 from .resource_urls import canonicalize_url
@@ -32,3 +37,117 @@ def create_matches(*, profile: Profile, url: str, attributes, notes: str = "") -
         )
         created_count += int(created)
     return created_count, len(selected) - created_count
+
+
+def apply_match_validation(match: Match, status: str, *, identity_changed=False) -> set[str]:
+    """Apply a manual validation decision without carrying resolution to a new identity."""
+    if status not in Match.ValidationStatus.values:
+        raise ValidationError("Select a valid validation status.")
+    if match.validation_status == status and not identity_changed:
+        return set()
+
+    match.validation_status = status
+    match.validation_at = (
+        None if status == Match.ValidationStatus.DISCOVERED else timezone.now()
+    )
+    fields = {"validation_status", "validation_at"}
+    if identity_changed or status != Match.ValidationStatus.CONFIRMED_POSITIVE:
+        match.resolved_at = None
+        fields.add("resolved_at")
+    return fields
+
+
+def resource_revision(resource: Resource, matches) -> str:
+    """An opaque revision for rejecting stale multi-record edits."""
+    state = (
+        resource.pk, resource.url, resource.updated_at,
+        [
+            (m.pk, m.attribute_id, m.validation_status, m.validation_at,
+             m.resolved_at, m.notes, m.updated_at)
+            for m in sorted(matches, key=lambda match: match.pk)
+        ],
+    )
+    return salted_hmac("oblivio.resource-edit", repr(state), algorithm="sha256").hexdigest()
+
+
+@transaction.atomic
+def update_resource_matches(
+    *, profile: Profile, resource_id: int, url: str, attributes,
+    revision: str, confirm_removals: bool, rows: dict,
+    bulk_status: str = "", bulk_all: bool = False,
+) -> tuple[int, int, int]:
+    """Update shared resource data and its match set as a single transaction."""
+    canonical_url = canonicalize_url(url)
+    if not Profile.objects.select_for_update().filter(
+        pk=profile.pk, owner_id=profile.owner_id
+    ).exists():
+        raise ValidationError("The current profile is no longer available.")
+    try:
+        resource = Resource.objects.select_for_update().get(pk=resource_id, profile=profile)
+    except Resource.DoesNotExist:
+        raise ValidationError("The resource is no longer available.") from None
+
+    existing = list(resource.matches.select_for_update().select_related("attribute").order_by("pk"))
+    if any(match.attribute.profile_id != profile.pk for match in existing):
+        raise ValidationError("The resource is no longer available.")
+    if not revision.isascii() or not compare_digest(resource_revision(resource, existing), revision):
+        raise ValidationError("These matches have changed. Reload the page before saving.")
+    if set(rows) != {match.pk for match in existing}:
+        raise ValidationError("The match selection has changed. Reload the page.")
+
+    attribute_ids = {attribute.pk for attribute in attributes}
+    existing_ids = {match.attribute_id for match in existing}
+    if not attribute_ids or None in attribute_ids:
+        raise ValidationError("Select at least one personal data attribute.")
+    allowed_ids = set(
+        ProfileAttribute.objects.select_for_update().filter(profile=profile, pk__in=attribute_ids)
+        .filter(Q(active=True) | Q(pk__in=existing_ids)).values_list("pk", flat=True)
+    )
+    if allowed_ids != attribute_ids:
+        raise ValidationError("One or more selected attributes are no longer available.")
+
+    removed = [match for match in existing if match.attribute_id not in attribute_ids]
+    retained = [match for match in existing if match.attribute_id in attribute_ids]
+    if removed and not confirm_removals:
+        raise ValidationError("Confirm the permanent deletion of unchecked matches.")
+    if Resource.objects.filter(profile=profile, url=canonical_url).exclude(pk=resource.pk).exists():
+        raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
+
+    marked = {pk for pk, row in rows.items() if row["bulk_selected"]}
+    retained_pks = {match.pk for match in retained}
+    if bulk_status and bulk_status not in Match.ValidationStatus.values:
+        raise ValidationError("Select a valid bulk validation status.")
+    if not bulk_status and (marked or bulk_all):
+        raise ValidationError("Choose a bulk validation status or clear the bulk selection.")
+    bulk_targets = retained_pks if bulk_all else marked
+    if bulk_status and (not bulk_targets or not bulk_targets <= retained_pks):
+        raise ValidationError("Select at least one retained match for bulk validation.")
+
+    url_changed = resource.url != canonical_url
+    if url_changed:
+        resource.url = canonical_url
+        resource.save(update_fields=["url", "updated_at"])
+
+    updated_count = 0
+    for match in retained:
+        row = rows[match.pk]
+        requested_status = row["validation_status"]
+        if match.pk in bulk_targets and bulk_status:
+            requested_status = bulk_status
+        elif url_changed and requested_status == match.validation_status:
+            # An unchanged form value is not a new verification of a new URL.
+            requested_status = Match.ValidationStatus.DISCOVERED
+        fields = apply_match_validation(match, requested_status, identity_changed=url_changed)
+        if match.notes != row["notes"]:
+            match.notes = row["notes"]
+            fields.add("notes")
+        if fields:
+            match.save(update_fields=fields | {"updated_at"})
+            updated_count += 1
+
+    if removed:
+        Match.objects.filter(pk__in=[match.pk for match in removed]).delete()
+    new_ids = attribute_ids - existing_ids
+    for attribute_id in sorted(new_ids):
+        Match.objects.create(resource=resource, attribute_id=attribute_id)
+    return len(new_ids), len(removed), updated_count

@@ -5,38 +5,7 @@
 <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %}>
   {% csrf_token %}
   {% if not confirmation_text %}
-    {% bootstrap_form_errors form type="non_fields" %}
-    {% for field in form %}
-      {% if field.is_hidden %}
-        {{ field }}{{ field.errors }}
-      {% elif field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}
-        <fieldset class="row mb-3">
-          <legend class="col-sm-4 col-form-label">{{ field.label }}</legend>
-          <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}</div>
-        </fieldset>
-      {% elif field.field.widget.input_type == "checkbox" or field.name in form.contextual_help_fields %}
-        <div class="row mb-3">
-          <div class="col-sm-4 col-form-label">
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {% if field.name in form.contextual_help_fields %}
-              <details class="d-inline-block position-relative">
-                <summary class="label-help rounded-circle border text-secondary" aria-label="Help for {{ field.label }}" title="{{ field.help_text }}">?</summary>
-                <div class="label-help-panel bg-body border rounded shadow-sm p-2 small" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>
-              </details>
-            {% endif %}
-          </div>
-          <div class="col-sm-8{% if field.field.widget.input_type == 'checkbox' %} pt-2{% endif %}">
-            {% if field.name in form.contextual_help_fields %}
-              {% bootstrap_field field show_label="skip" show_help=False wrapper_class="mb-0" %}
-            {% else %}
-              {% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}
-            {% endif %}
-          </div>
-        </div>
-      {% else %}
-        {% bootstrap_field field layout="horizontal" %}
-      {% endif %}
-    {% endfor %}
+    {% include "widgets/form_fields.html" with form=form only %}
   {% endif %}
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">

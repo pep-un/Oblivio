@@ -3,17 +3,22 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, OperationalError, transaction
+from django.forms import formset_factory
 from django.http import Http404, HttpResponseNotAllowed
-from django.urls import reverse, reverse_lazy
+from django.shortcuts import redirect
+from django.urls import reverse_lazy
 from django.utils.functional import cached_property
 from django.views.generic import CreateView, DeleteView, DetailView, FormView, RedirectView, UpdateView
 from django_tables2 import SingleTableView
 
 from .filters import ProfileAttributeFilter
-from .forms import MatchCreateForm, MatchNoteForm, ProfileAttributeForm, ProfileForm
+from .forms import (
+    BulkValidationForm, MatchCreateForm, MatchRowForm, ProfileAttributeForm,
+    ProfileForm, ResourceEditForm,
+)
 from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
-from .models import Match, Profile, ProfileAttribute
-from .services import create_matches
+from .models import Match, Profile, ProfileAttribute, Resource
+from .services import create_matches, update_resource_matches
 from .tables import MatchTable, ProfileAttributeTable
 
 
@@ -246,27 +251,121 @@ class MatchDetailView(MatchQuerySetMixin, DetailView):
         )
 
 
-class MatchUpdateView(MatchQuerySetMixin, FormPageMixin, UpdateView):
+class MatchEditRedirectView(MatchQuerySetMixin, DetailView):
+    """Keep the former match edit URL as a scoped entry to the resource editor."""
+
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request, *args, **kwargs):
+        match = self.get_object()
+        return redirect("oblivio:resource-edit", pk=match.resource_id)
+
+
+class ResourceEditView(OwnerScopedQuerySetMixin, UpdateView):
+    model = Resource
+    owner_lookup = "profile__owner_id"
+    template_name = "main.html"
+    form_class = ResourceEditForm
     http_method_names = ["get", "post", "head", "options"]
-    form_class = MatchNoteForm
-    page_heading = "Edit match"
-    heading_compact = True
 
-    @property
-    def cancel_url(self):
-        return self.get_success_url()
+    @cached_property
+    def profile(self):
+        return require_current_profile(self.request.user)
 
-    def get_success_url(self):
-        return reverse("oblivio:match-detail", args=[self.object.pk])
+    def get_queryset(self):
+        return super().get_queryset().filter(profile=self.profile)
 
-    @transaction.atomic
-    def post(self, request, *args, **kwargs):
-        return super().post(request, *args, **kwargs)
+    def get_object(self, queryset=None):
+        resource = super().get_object(queryset)
+        # Changing a URL must not affect an inconsistent foreign association.
+        if resource.matches.exclude(attribute__profile=self.profile).exists():
+            raise Http404("Resource unavailable.")
+        return resource
+
+    @cached_property
+    def matches(self):
+        return list(self.object.matches.select_related("attribute").order_by("pk"))
+
+    def get_form_kwargs(self):
+        return super().get_form_kwargs() | {"profile": self.profile, "matches": self.matches}
+
+    @cached_property
+    def match_formset(self):
+        count = len(self.matches)
+        formset_class = formset_factory(
+            MatchRowForm, extra=0, max_num=count, absolute_max=count, validate_max=True
+        )
+        return formset_class(
+            self.request.POST if self.request.method == "POST" else None,
+            prefix="matches",
+            initial=[
+                {"match_id": m.pk, "validation_status": m.validation_status, "notes": m.notes}
+                for m in self.matches
+            ],
+        )
+
+    @cached_property
+    def bulk_form(self):
+        return BulkValidationForm(
+            self.request.POST if self.request.method == "POST" else None,
+            prefix="bulk",
+        )
+
+    def get_context_data(self, **kwargs):
+        rows = list(zip(self.matches, self.match_formset.forms))
+        for match, row in rows:
+            attribute = match.attribute.get_kind_display()
+            for field, label in (
+                ("bulk_selected", "Select for bulk validation"),
+                ("validation_status", "Validation"),
+                ("notes", "Notes"),
+            ):
+                row.fields[field].widget.attrs["aria-label"] = f"{label} — {attribute}"
+        return super().get_context_data(
+            content_template="pages/resource_edit.html",
+            page_title="Edit matches",
+            page_wide=True,
+            page_compact=True,
+            match_formset=self.match_formset,
+            match_rows=rows,
+            bulk_form=self.bulk_form,
+            **kwargs,
+        )
 
     def form_valid(self, form):
-        response = super().form_valid(form)
-        messages.success(self.request, "Match notes saved.")
-        return response
+        valid_rows = self.match_formset.is_valid()
+        valid_bulk = self.bulk_form.is_valid()
+        if not (valid_rows and valid_bulk):
+            return self.form_invalid(form)
+        rows = [row.cleaned_data for row in self.match_formset.forms]
+        if [row.get("match_id") for row in rows] != [m.pk for m in self.matches]:
+            form.add_error(None, "The match selection has changed. Reload the page before saving.")
+            return self.form_invalid(form)
+        try:
+            created, removed, updated = update_resource_matches(
+                profile=self.profile, resource_id=self.object.pk,
+                url=form.cleaned_data["url"], attributes=form.cleaned_data["attributes"],
+                revision=form.cleaned_data["revision"],
+                confirm_removals=form.cleaned_data["confirm_removals"],
+                rows={row["match_id"]: row for row in rows},
+                bulk_status=self.bulk_form.cleaned_data["status"],
+                bulk_all=self.bulk_form.cleaned_data["all_matches"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        except IntegrityError:
+            form.add_error(None, "The matches could not be saved. No changes were made.")
+            return self.form_invalid(form)
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "The database is busy. Please try again.")
+            return self.form_invalid(form)
+        messages.success(
+            self.request, f"Matches saved: {created} added, {removed} removed, {updated} updated."
+        )
+        return redirect("oblivio:resource-edit", pk=self.object.pk)
 
 
 class MatchCreateView(LoginRequiredMixin, FormPageMixin, FormView):
