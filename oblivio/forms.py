@@ -90,18 +90,18 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         super().__init__(*args, **kwargs)
         resource = self.instance
         matches = resource.matches.for_profile(resource.profile).order_by("pk")
-        self.existing = list(matches)
-        linked = {m.attribute_id for m in self.existing}
+        existing = matches.values_list(*Match.REVISION_FIELDS, named=True)
+        linked = {m.attribute_id for m in existing}
         choices = ProfileAttribute.objects.selectable(resource.profile, linked)
         self.page = Paginator(choices.values_list("pk", flat=True), MatchRows.max_num).get_page(page)
         self.visible = set(self.page)
         self.fields["attributes"].queryset = choices.filter(pk__in=self.visible)
         self.fields["attributes"].required = linked <= self.visible
+        self.match_count = len(linked)
         self.initial["attributes"] = sorted(linked & self.visible)
-        self.initial["revision"] = resource.revision(self.existing, self.visible)
+        self.initial["revision"] = resource.revision(existing, self.visible)
         self.rows = MatchRows(
-            self.data if self.is_bound else None, instance=resource,
-            queryset=matches.filter(attribute_id__in=self.visible),
+            self.data if self.is_bound else None, instance=resource, queryset=matches.filter(attribute_id__in=self.visible),
         )
         self.fields["url"].help_text = (
             "Changing the URL clears previous removal dates and resets unchanged validations to Discovered."

@@ -18,7 +18,7 @@
     {% endif %}
     <dl class="row mb-0">
       <dt class="col-sm-3">Site</dt><dd class="col-sm-9 text-break">{{ resource.hostname }}</dd>
-      <dt class="col-sm-3">Matches</dt><dd class="col-sm-9">{% if editing %}{{ form.existing|length }}{% else %}{{ resource_matches.paginator.count }}{% endif %}</dd>
+      <dt class="col-sm-3">Matches</dt><dd class="col-sm-9">{% if editing %}{{ form.match_count }}{% else %}{{ resource_matches.paginator.count }}{% endif %}</dd>
       <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ resource.created_at }}</dd>
       <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ resource.updated_at }}</dd>
     </dl>

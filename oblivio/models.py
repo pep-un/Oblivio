@@ -1,6 +1,7 @@
 import hashlib
 import re
 import unicodedata
+from operator import attrgetter
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -192,10 +193,7 @@ class Resource(TimestampedModel):
 
     def revision(self, matches, visible=()) -> str:
         """An opaque revision for rejecting stale multi-record edits."""
-        rows = sorted(
-            (m.pk, m.attribute_id, m.validation_status, m.validation_at, m.resolved_at, m.notes, m.updated_at)
-            for m in matches
-        )
+        rows = sorted(map(attrgetter(*Match.REVISION_FIELDS), matches))
         state = self.pk, self.url, self.updated_at, sorted(visible), rows
         return salted_hmac("oblivio.resource-edit", repr(state), algorithm="sha256").hexdigest()
 
@@ -273,6 +271,8 @@ class MatchQuerySet(models.QuerySet):
 
 
 class Match(TimestampedModel):
+    REVISION_FIELDS = ("pk", "attribute_id", "validation_status", "validation_at", "resolved_at", "notes", "updated_at")
+
     class ValidationStatus(models.TextChoices):
         DISCOVERED = "discovered", "Discovered"
         CONFIRMED_POSITIVE = "confirmed_positive", "Confirmed positive"
