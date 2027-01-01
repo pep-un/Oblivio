@@ -151,12 +151,7 @@ class MatchWriteMixin(FormPageMixin):
         return self.form_invalid(form)
 
 
-class MatchReviewMixin(MatchWriteMixin, MatchQuerySetMixin):
-    def get_initial(self):
-        return {"revision": self.object.revision}
-
-
-class MatchValidationView(MatchReviewMixin, UpdateView):
+class MatchValidationView(MatchWriteMixin, MatchQuerySetMixin, UpdateView):
     http_method_names = ["post", "options"]
     form_class = MatchQuickValidationForm
 
@@ -176,7 +171,7 @@ class MatchValidationView(MatchReviewMixin, UpdateView):
         return reverse("oblivio:match-list", query=query)
 
 
-class MatchResolutionView(MatchReviewMixin, UpdateView):
+class MatchResolutionView(MatchWriteMixin, MatchQuerySetMixin, UpdateView):
     template_name = "pages/match_resolution.html"
     form_class = MatchResolutionForm
     heading_compact = True
@@ -189,18 +184,21 @@ class MatchResolutionView(MatchReviewMixin, UpdateView):
             action, self.page_heading, self.submit_label = "reopen", "Reopen match", "Reopen"
         else:
             action, self.page_heading, self.submit_label = "remove", "Mark match removed", "Mark removed"
-        return super().get_initial() | {"action": action}
+        return {"action": action, "revision": self.object.revision}
 
     def save_matches(self, form):
         self.object.update_resolution(profile=self.profile, **form.cleaned_data)
         return "Match resolution updated."
 
 
-class MatchDeleteView(MatchReviewMixin, DeleteView):
+class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, DeleteView):
     template_name = "pages/confirm_delete.html"
     form_class = MatchRevisionForm
     delete_label = "Delete match"
     success_url = reverse_lazy("oblivio:match-list")
+
+    def get_initial(self):
+        return {"revision": self.object.revision}
 
     def save_matches(self, form):
         self.object.delete_reviewed(profile=self.profile, **form.cleaned_data)
