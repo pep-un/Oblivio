@@ -175,6 +175,11 @@ class ResourceEditTests(InventoryTests):
         self.assertEqual(self.resource.matches.get().attribute, self.alias)
 
     def test_stale_edit_cannot_overwrite_concurrent_updates_or_delete_new_matches(self):
+        data = self.payload(attributes=[self.email.pk, self.phone.pk, self.alias.pk])
+        self.alias.value = "Different alias"
+        self.alias.save()
+        self.assertContains(self.client.post(self.url, data), "Reload the page before saving")
+        self.assert_original()
         data = self.payload(**{"matches-0-notes": "Stale edit"})
         Match.objects.filter(pk=self.email_match.pk).update(notes="Concurrent update")
         response = self.client.post(self.url, data)

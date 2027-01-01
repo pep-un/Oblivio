@@ -9,6 +9,7 @@ from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import models, transaction
+from django.db.models.functions import SHA256
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
@@ -40,8 +41,7 @@ class Profile(TimestampedModel):
         return self.display_name
 
     def _lock(self) -> None:
-        if not Profile.objects.select_for_update().filter(pk=self.pk, owner_id=self.owner_id).exists():
-            raise ValidationError("The current profile is no longer available.")
+        self.lock_for_update(Profile.objects.filter(owner_id=self.owner_id))
 
     def _check_attributes(self, ids, linked_ids=()):
         """Recheck form choices under the transaction before creating or moving associations."""
@@ -193,8 +193,9 @@ class Resource(TimestampedModel):
 
     def revision(self, matches, visible=()) -> str:
         """An opaque revision for rejecting stale multi-record edits."""
-        rows = sorted(map(attrgetter(*Match.REVISION_FIELDS), matches))
-        state = self.pk, self.url, self.updated_at, sorted(visible), rows
+        choices = ProfileAttribute.objects.filter(profile_id=self.profile_id, pk__in=visible).order_by("pk")
+        identities = list(choices.values_list("pk", "kind", "value", "active", "label"))
+        state = self.pk, self.url, self.updated_at, identities, matches
         return salted_hmac("oblivio.resource-edit", repr(state), algorithm="sha256").hexdigest()
 
     def _add_matches(self, attribute_ids, notes=""):
@@ -203,18 +204,15 @@ class Resource(TimestampedModel):
         ]))
 
     @transaction.atomic
-    def update_matches(
-        self, *, url: str, attributes,
-        revision: str, confirm_removals: bool, rows: dict, visible: set,
-        bulk_status: str = "", bulk_all: bool = False,
-    ) -> tuple[int, int, int]:
+    def update_matches(self, *, url: str, attributes, revision: str, confirm_removals: bool,
+                       rows: dict, visible: set, bulk_status: str = "", bulk_all: bool = False) -> tuple[int, int, int]:
         """Update shared resource data and its match set as a single transaction."""
         canonical_url = self.canonicalize_url(url)
         profile = self.profile
         profile._lock()
         self.lock_for_update(profile.resources)
-        existing = list(self.matches.select_for_update().select_related("attribute").order_by("pk"))
-        if any(match.attribute.profile_id != profile.pk for match in existing):
+        existing = self.matches.select_for_update().snapshot()
+        if any(match.attribute__profile_id != profile.pk for match in existing):
             raise ValidationError("The resource is no longer available.")
         if not constant_time_compare(self.revision(existing, visible), revision):
             raise ValidationError("These matches have changed. Reload the page before saving.")
@@ -225,32 +223,31 @@ class Resource(TimestampedModel):
         selected = {a.pk for a in attributes} | (existing_ids - visible)
         profile._check_attributes(selected, existing_ids)
         removed = existing_ids - selected
-        retained = {m.pk: m for m in existing if m.attribute_id in selected}
+        retained = {m.pk for m in existing if m.attribute_id in selected}
         if removed and not confirm_removals:
             raise ValidationError({"confirm_removals": "Confirm the permanent deletion of unchecked matches."})
-        bulk_targets = retained.keys() if bulk_all else {pk for pk, row in rows.items() if row["bulk_selected"]}
+        bulk_targets = retained if bulk_all else {pk for pk, row in rows.items() if row["bulk_selected"]}
         if not bulk_status and (bulk_targets or bulk_all):
             raise ValidationError("Choose a bulk validation status or clear the bulk selection.")
-        if bulk_status and (not bulk_targets or not bulk_targets <= retained.keys()):
+        if bulk_status and (not bulk_targets or not bulk_targets <= retained):
             raise ValidationError("Select at least one retained match for bulk validation.")
 
         url_changed = self.url != canonical_url
         if url_changed:
-            if profile.resources.filter(url=canonical_url).exclude(pk=self.pk).exists():
+            if profile.resources.filter(url=canonical_url).exists():
                 raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
             self.url = canonical_url
             self.save(update_fields=["url", "updated_at"])
 
         changed = []
-        targets = retained if url_changed or bulk_all else retained.keys() & rows.keys()
-        for pk in targets:
-            match = retained[pk]
-            row = rows.get(pk, {})
-            requested_status = row.get("validation_status", match.validation_status)
-            if url_changed and requested_status == match.validation_status:
-                # An unchanged form value is not a new verification of a new URL.
-                requested_status = Match.ValidationStatus.DISCOVERED
-            status = bulk_status if pk in bulk_targets else requested_status
+        targets = retained if url_changed or bulk_all else retained & rows.keys()
+        for match in self.matches.filter(pk__in=targets):
+            row = rows.get(match.pk, {})
+            status = row.get("validation_status", match.validation_status)
+            if match.pk in bulk_targets:
+                status = bulk_status
+            elif url_changed and status == match.validation_status:
+                status = Match.ValidationStatus.DISCOVERED
             validated = match.apply_validation(status, identity_changed=url_changed)
             notes = row.get("notes", match.notes)
             if validated or match.notes != notes:
@@ -266,12 +263,17 @@ class Resource(TimestampedModel):
 
 
 class MatchQuerySet(models.QuerySet):
+    def snapshot(self):
+        return list(self.order_by("pk").annotate(note_hash=SHA256("notes")).values_list(
+            *Match.REVISION_FIELDS, "note_hash", "attribute__profile_id", named=True,
+        ))
+
     def for_profile(self, profile):
         return self.filter(resource__profile=profile, attribute__profile=profile).select_related("resource", "attribute")
 
 
 class Match(TimestampedModel):
-    REVISION_FIELDS = ("pk", "attribute_id", "validation_status", "validation_at", "resolved_at", "notes", "updated_at")
+    REVISION_FIELDS = ("pk", "attribute_id", "validation_status", "validation_at", "resolved_at", "updated_at")
 
     class ValidationStatus(models.TextChoices):
         DISCOVERED = "discovered", "Discovered"
@@ -325,7 +327,7 @@ class Match(TimestampedModel):
 
     @property
     def revision(self):
-        return self.resource.revision([self])
+        return self.resource.revision((*attrgetter(*self.REVISION_FIELDS)(self), self.notes))
 
     def apply_validation(self, status, *, identity_changed=False):
         if status not in self.ValidationStatus.values:

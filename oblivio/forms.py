@@ -43,11 +43,7 @@ class MatchCreateForm(ResourceMatchForm):
         self.paginate_attributes(profile, page)
 
 
-class MatchRevisionForm(forms.ModelForm):
-    class Meta:
-        model = Match
-        fields = []
-
+class RevisionForm(forms.Form):
     revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
 
 
@@ -65,14 +61,6 @@ class MatchRowSet(forms.BaseInlineFormSet):
             for field in form.visible_fields():
                 field.field.widget.attrs["aria-label"] = f"{field.label} — {form.instance.attribute}"
 
-    def clean(self):
-        super().clean()
-        if any(self.errors):
-            return
-        expected = [m.pk for m in self.get_queryset()]
-        if self.initial_form_count() != len(expected) or [f.cleaned_data.get("id") for f in self] != expected:
-            raise forms.ValidationError("The match selection has changed. Reload the page before saving.")
-
 
 MatchRows = forms.inlineformset_factory(
     Resource, Match, form=MatchRowForm, formset=MatchRowSet, extra=0,
@@ -81,7 +69,7 @@ MatchRows = forms.inlineformset_factory(
 )
 
 
-class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
+class ResourceEditForm(ResourceMatchForm, RevisionForm):
     confirm_removals = forms.BooleanField(
         required=False, label="Confirm deletion of unchecked matches and their notes/history",
     )
@@ -96,7 +84,7 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         super().__init__(*args, **kwargs)
         resource = self.instance
         matches = resource.matches.for_profile(resource.profile).order_by("pk")
-        existing = matches.values_list(*Match.REVISION_FIELDS, named=True)
+        existing = matches.snapshot()
         linked = {m.attribute_id for m in existing}
         self.paginate_attributes(resource.profile, page, linked)
         self.fields["attributes"].required = linked <= self.visible
@@ -106,17 +94,22 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         self.rows = MatchRows(
             self.data if self.is_bound else None, instance=resource, queryset=matches.filter(attribute_id__in=self.visible),
         )
-        self.fields["url"].help_text = (
-            "Changing the URL clears previous removal dates and resets unchanged validations to Discovered."
-        )
-        self.fields["attributes"].help_text = (
-            "Checked attributes remain associated. Unchecked matches are permanently deleted."
-        )
+        self.fields["url"].help_text = "A new URL clears removal dates and resets unchanged validations to Discovered."
+        self.fields["attributes"].help_text = "Unchecked matches are permanently deleted."
 
     def clean(self):
         super().clean()
         if not self.rows.is_valid():
             raise forms.ValidationError("Check the match rows and reload if the selection changed.")
+        expected = [m.pk for m in self.rows.get_queryset()]
+        if self.rows.initial_form_count() != len(expected) or [r.get("id") for r in self.rows.cleaned_data] != expected:
+            raise forms.ValidationError("The match selection has changed. Reload the page before saving.")
+
+
+class MatchRevisionForm(RevisionForm, forms.ModelForm):
+    class Meta:
+        model = Match
+        fields = []
 
 
 class MatchQuickValidationForm(MatchRevisionForm):
