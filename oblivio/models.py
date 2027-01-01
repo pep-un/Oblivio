@@ -1,9 +1,12 @@
 import unicodedata
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
+
+from .resource_urls import canonicalize_url
 
 
 class User(AbstractUser):
@@ -75,6 +78,13 @@ class ProfileAttribute(models.Model):
         if self.profile_id is None:
             return
 
+        if self.pk and self.matches.exists():
+            original = ProfileAttribute.objects.get(pk=self.pk)
+            if (self.kind, self.value, self.profile_id) != (
+                original.kind, original.value, original.profile_id
+            ):
+                raise ValidationError("An attribute linked to matches cannot change its type or value.")
+
         existing = ProfileAttribute.objects.filter(
             profile_id=self.profile_id, kind=self.kind
         ).exclude(pk=self.pk)
@@ -86,3 +96,80 @@ class ProfileAttribute(models.Model):
 
     def __str__(self):
         return self.get_kind_display()
+
+
+class Resource(models.Model):
+    profile = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="resources"
+    )
+    url = models.URLField(max_length=2048)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "url"], name="unique_profile_resource_url"
+            ),
+        ]
+
+    @property
+    def hostname(self):
+        return urlsplit(self.url).hostname
+
+    def clean(self):
+        super().clean()
+        try:
+            self.url = canonicalize_url(self.url)
+        except ValidationError as error:
+            raise ValidationError({"url": error}) from None
+
+    def __str__(self):
+        return self.hostname or "Resource"
+
+
+class Match(models.Model):
+    class ValidationStatus(models.TextChoices):
+        DISCOVERED = "discovered", "Discovered"
+        CONFIRMED_POSITIVE = "confirmed_positive", "Confirmed positive"
+        CONFIRMED_NEGATIVE = "confirmed_negative", "Confirmed negative"
+
+    resource = models.ForeignKey(Resource, on_delete=models.CASCADE, related_name="matches")
+    attribute = models.ForeignKey(
+        ProfileAttribute, on_delete=models.CASCADE, related_name="matches"
+    )
+    validation_status = models.CharField(
+        max_length=20, choices=ValidationStatus.choices, default=ValidationStatus.DISCOVERED
+    )
+    validation_at = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["resource", "attribute"], name="unique_resource_attribute_match"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(resolved_at__isnull=True)
+                    | models.Q(validation_status="confirmed_positive")
+                ),
+                name="match_resolution_requires_positive",
+            ),
+        ]
+        indexes = [models.Index(fields=["resource", "validation_status"])]
+
+    @property
+    def is_resolved(self):
+        return self.resolved_at is not None
+
+    def clean(self):
+        super().clean()
+        if (
+            self.resource_id and self.attribute_id
+            and self.resource.profile_id != self.attribute.profile_id
+        ):
+            raise ValidationError({"attribute": "Select an attribute from the resource's profile."})

@@ -1,15 +1,18 @@
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db import transaction
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, OperationalError, transaction
 from django.http import Http404, HttpResponseNotAllowed
 from django.urls import reverse_lazy
 from django.utils.functional import cached_property
 from django.views.generic import CreateView, DeleteView, FormView, TemplateView, UpdateView
 
 from .filters import ProfileAttributeFilter
-from .forms import ProfileAttributeForm, ProfileForm
+from .forms import MatchCreateForm, ProfileAttributeForm, ProfileForm
 from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
 from .models import Profile, ProfileAttribute
+from .services import create_matches
 from .tables import ProfileAttributeTable
 
 
@@ -129,7 +132,7 @@ class ProfileDeleteView(LoginRequiredMixin, FormPageMixin, DeleteView):
     def get_context_data(self, **kwargs):
         return super().get_context_data(
             confirmation_text=(
-                f"Delete “{self.object.display_name}” and all its personal information? "
+                f"Delete “{self.object.display_name}” and all its personal information and exposure records? "
                 "This cannot be undone."
             ),
             **kwargs,
@@ -185,7 +188,64 @@ class ProfileAttributeDeleteView(ProfileAttributeObjectMixin, FormPageMixin, Del
         return super().get_context_data(
             confirmation_text=(
                 f"Delete the {self.object.get_kind_display()} attribute “{self.object.value}”? "
-                "This cannot be undone."
+                "Any linked matches will also be deleted. This cannot be undone."
             ),
             **kwargs,
         )
+
+
+class MatchCreateView(LoginRequiredMixin, FormPageMixin, FormView):
+    http_method_names = ["get", "post", "head", "options"]
+    form_class = MatchCreateForm
+    page_heading = "Add matches"
+    submit_label = "Add matches"
+    cancel_url = success_url = reverse_lazy("oblivio:foundation")
+
+    @cached_property
+    def profile(self):
+        return get_current_profile(self.request.user)
+
+    def get_form_kwargs(self):
+        return super().get_form_kwargs() | {"profile": self.profile}
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if self.profile is None:
+            context.update(
+                form_notice="Create your profile before adding matches.",
+                form_notice_url=reverse_lazy("oblivio:profile"),
+                form_notice_link="Create profile",
+            )
+        elif not context["form"].fields["attributes"].queryset.exists():
+            context.update(
+                form_notice="Add or activate at least one personal data attribute before adding matches.",
+                form_notice_url=reverse_lazy("oblivio:profile"),
+                form_notice_link="Manage attributes",
+            )
+        return context
+
+    def form_valid(self, form):
+        if self.profile is None:
+            form.add_error(None, "Create your profile before adding matches.")
+            return self.form_invalid(form)
+        try:
+            created, existing = create_matches(
+                profile=self.profile,
+                url=form.cleaned_data["url"],
+                attributes=form.cleaned_data["attributes"],
+                notes=form.cleaned_data["notes"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        except IntegrityError:
+            form.add_error(None, "Matches could not be saved. No changes were made.")
+            return self.form_invalid(form)
+        except OperationalError as error:
+            # SQLite may abort a concurrent write rather than wait for a lock upgrade.
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "The database is busy. Please try again.")
+            return self.form_invalid(form)
+        messages.success(self.request, f"Matches created: {created}. Already existing: {existing}.")
+        return super().form_valid(form)

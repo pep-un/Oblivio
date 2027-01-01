@@ -36,6 +36,7 @@
   {% endif %}
   <main class="container {% if page_compact %}py-4{% else %}py-5{% endif %}">
     <article class="mx-auto{% if not page_wide %} bg-body border rounded-3 p-4 p-md-5{% endif %}" style="max-width: {% if page_wide %}72rem{% else %}42rem{% endif %}">
+      {% if messages %}{% for message in messages %}<div class="alert alert-success" role="status">{{ message }}</div>{% endfor %}{% endif %}
       {% include content_template %}
       {% if source_url %}
         <footer class="mt-4">

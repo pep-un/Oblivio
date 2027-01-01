@@ -1,6 +1,7 @@
 {% load django_bootstrap5 %}
 <h1 class="h3 {% if heading_compact %}mb-3{% else %}mb-4{% endif %}">{{ page_heading }}</h1>
 {% if confirmation_text %}<p>{{ confirmation_text }}</p>{% endif %}
+{% if form_notice %}<div class="alert alert-info">{{ form_notice }} <a href="{{ form_notice_url }}" class="alert-link">{{ form_notice_link }}</a></div>{% endif %}
 <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %}>
   {% csrf_token %}
   {% if not confirmation_text %}
@@ -8,6 +9,11 @@
     {% for field in form %}
       {% if field.is_hidden %}
         {{ field }}{{ field.errors }}
+      {% elif field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}
+        <fieldset class="row mb-3">
+          <legend class="col-sm-4 col-form-label">{{ field.label }}</legend>
+          <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}</div>
+        </fieldset>
       {% elif field.field.widget.input_type == "checkbox" or field.name in form.contextual_help_fields %}
         <div class="row mb-3">
           <div class="col-sm-4 col-form-label">

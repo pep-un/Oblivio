@@ -27,8 +27,8 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 
 ## Local development
 
-The project currently provides authentication and profile management; exposure inventory screens
-are not implemented yet. Python 3.12+ is required.
+The project currently provides authentication, profile management and manual match creation.
+Match review, filtering and resolution screens are deferred to OB-05. Python 3.12+ is required.
 
 ```sh
 python3.12 -m venv .venv
@@ -47,6 +47,11 @@ Run Django commands from the repository root. After updating an existing checkou
 rerun `pip install -r requirements.txt` to install the pinned UI extensions.
 The application serves Bootstrap CSS and Bootstrap Icons locally; tables,
 forms and filters are rendered server-side without JavaScript.
+
+After updating from OB-03, run `python manage.py migrate` to create the Resource
+and Match tables. The migration is additive. On the home page choose **Add matches**,
+enter an HTTP(S) URL and select one or more active attributes; optionally add notes.
+The application records the URL without contacting the website and skips existing matches.
 
 To run the checks from the repository root:
 

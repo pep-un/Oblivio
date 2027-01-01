@@ -16,7 +16,7 @@ class ModelTests(TestCase):
     def test_only_models_in_current_backlog_scope_exist(self):
         self.assertEqual(
             [model.__name__ for model in apps.get_app_config("oblivio").get_models()],
-            ["User", "Profile", "ProfileAttribute"],
+            ["User", "Profile", "ProfileAttribute", "Resource", "Match"],
         )
         self.assertEqual(settings.AUTH_USER_MODEL, "oblivio.User")
 
