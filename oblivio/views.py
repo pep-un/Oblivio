@@ -4,7 +4,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Q
+from django.db.models import Case, Func, Q, Value, When
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -59,25 +59,18 @@ class ProfileFormMixin(ProfileAccessMixin, FormPageMixin):
         return self.profile or Profile(owner=self.request.user)
 
 
-class ProfileUpdateView(ProfileFormMixin, UpdateView):
+class ProfileView(ProfileFormMixin, UpdateView):
     fields = ["display_name"]
     page_heading = "Edit profile name"
     heading_compact = True
 
-
-class ProfileView(ProfileUpdateView):
-    require_profile = False
-    page_title = "Profile"
-    page_heading = "Create your profile"
-    submit_label = "Create profile"
-    cancel_url = None
-
     def get(self, request, **kwargs):
-        if not self.profile:
+        if self.require_profile or not self.profile:
             return super().get(request, **kwargs)
         filters = ProfileAttributeFilter(request.GET or None, queryset=self.profile.attributes.all())
-        attributes = [] if filters.errors else filters.qs
-        table = ProfileAttributeTable(sorted(attributes, key=lambda a: (str(a), not a.active, a.value.casefold(), a.pk)))
+        kind = Case(*(When(kind=k, then=Value(label)) for k, label in ProfileAttribute.Kind.choices))
+        attributes = filters.qs.order_by(kind, "-active", Func("value", function="oblivio_casefold"), "pk")
+        table = ProfileAttributeTable([] if filters.errors else attributes)
         table.paginator = Paginator(table.rows, 50)
         table.page = table.paginator.get_page(request.GET.get("page"))
         if filters.has_filters:

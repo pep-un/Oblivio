@@ -318,19 +318,16 @@ class AttributeTests(PageTests):
 
     def test_profile_table_orders_by_type_active_then_case_insensitive_value(self):
         for kind, active, value in (
-            ("email", False, "alpha@example.invalid"),
-            ("email", True, "Zulu@example.invalid"),
-            ("email", True, "beta@example.invalid"),
-            ("city", False, "A City"),
-            ("city", True, "Z City"),
-            ("city", True, "another City"),
-            ("alias", False, "Alias value"),
-            ("address", True, "Address value"),
+            ("email", False, "alpha@example.invalid"), ("email", True, "Zulu@example.invalid"),
+            ("email", True, "beta@example.invalid"), ("city", False, "A City"),
+            ("city", True, "Z City"), ("city", True, "another City"),
+            ("city", True, "Évry"), ("city", True, "école"),
+            ("alias", False, "Alias value"), ("address", True, "Address value"),
         ):
             self.profile.attributes.create(kind=kind, active=active, value=value)
         response = self.client.get(route("profile"))
         expected = [
-            "Alias value", "another City", "Synthetic City", "Z City", "A City",
+            "Alias value", "another City", "Synthetic City", "Z City", "école", "Évry", "A City",
             "beta@example.invalid", "Zulu@example.invalid", "alpha@example.invalid", "Address value",
         ]
         table = response.context["attributes_table"]

@@ -10,9 +10,17 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import models, transaction
 from django.db.models.functions import SHA256
+from django.db.backends.signals import connection_created
+from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
+
+
+@receiver(connection_created)
+def register_casefold(sender, connection, **kwargs):
+    # SQLite LOWER only handles ASCII.
+    connection.connection.create_function("oblivio_casefold", 1, str.casefold, deterministic=True)
 
 
 class User(AbstractUser):

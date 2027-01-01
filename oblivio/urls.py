@@ -16,8 +16,10 @@ urlpatterns = [
     path("matches/<int:pk>/edit/", views.ResourceDetailView.as_view(by_match=True, edit=True), name="match-edit"),
     path("resources/<int:pk>/", views.ResourceDetailView.as_view(), name="resource-detail"),
     path("resources/<int:pk>/edit/", views.ResourceEditView.as_view(), name="resource-edit"),
-    path("profile/", views.ProfileView.as_view(), name="profile"),
-    path("profile/edit/", views.ProfileUpdateView.as_view(), name="profile-edit"),
+    path("profile/", views.ProfileView.as_view(
+        require_profile=False, extra_context={"page_title": "Profile"}, page_heading="Create your profile",
+        submit_label="Create profile", cancel_url=None), name="profile"),
+    path("profile/edit/", views.ProfileView.as_view(), name="profile-edit"),
     path("profile/delete/", views.ProfileDeleteView.as_view(), name="profile-delete"),
     path("profile/attributes/new/", views.AttributeView.as_view(page_heading="Add attribute"), name="attribute-create"),
     path("profile/attributes/<int:pk>/edit/", views.AttributeView.as_view(), name="attribute-edit"),
