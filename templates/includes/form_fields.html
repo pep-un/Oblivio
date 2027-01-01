@@ -1,25 +1,2 @@
-{{ form.non_field_errors }}
-{% for field in form.hidden_fields %}
-  {{ field }}
-  {{ field.errors }}
-{% endfor %}
-{% for field in form.visible_fields %}
-  <div class="row mb-3">
-    <div class="col-sm-4 col-form-label">
-      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {% if field.name == "label" and field.help_text %}
-        <details class="d-inline-block position-relative">
-          <summary class="label-help rounded-circle border text-secondary" aria-label="About the optional label" title="{{ field.help_text }}">?</summary>
-          <div class="label-help-panel bg-body border rounded shadow-sm p-2 small" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>
-        </details>
-      {% endif %}
-    </div>
-    <div class="col-sm-8{% if field.field.widget.input_type == 'checkbox' %} pt-2{% endif %}">
-      {{ field }}
-      {% if field.help_text and field.name != "label" %}
-        <div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>
-      {% endif %}
-      {{ field.errors }}
-    </div>
-  </div>
-{% endfor %}
+{% load django_bootstrap5 %}
+{% bootstrap_form form layout="horizontal" %}

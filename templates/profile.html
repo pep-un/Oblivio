@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load django_bootstrap5 django_tables2 %}
 
 {% block title %}Profile | Oblivio{% endblock %}
 {% block main_spacing %}py-4{% endblock %}
@@ -16,37 +17,19 @@
       </div>
       <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:attribute-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add attribute</a>
     </div>
-    <div class="table-responsive">
-      <table class="table table-sm table-hover align-middle">
-        <thead>
-          <tr>
-            <th scope="col">Type</th>
-            <th scope="col">Value</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="text-end">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for attribute in attributes %}
-            <tr>
-              <th scope="row" class="fw-normal">
-                <span class="text-nowrap">{{ attribute.get_kind_display }}</span>{% if attribute.label %} <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis text-wrap text-break mw-100">{{ attribute.label }}</span>{% endif %}
-              </th>
-              <td class="text-break">{{ attribute.value }}</td>
-              <td>{% if attribute.active %}Active{% else %}<span class="text-secondary">Inactive</span>{% endif %}</td>
-              <td class="text-end text-nowrap">
-                <div class="btn-group btn-group-sm" role="group" aria-label="Attribute actions">
-                  <a class="btn btn-outline-secondary" href="{% url 'oblivio:attribute-edit' attribute.pk %}" aria-label="Edit {{ attribute.get_kind_display }}" title="Edit"><span class="bi bi-pencil" aria-hidden="true"></span></a>
-                  <a class="btn btn-outline-secondary" href="{% url 'oblivio:attribute-delete' attribute.pk %}" aria-label="Delete {{ attribute.get_kind_display }}" title="Delete"><span class="bi bi-trash" aria-hidden="true"></span></a>
-                </div>
-              </td>
-            </tr>
-          {% empty %}
-            <tr><td colspan="4" class="text-secondary">No attributes yet.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    <form method="get" action="{% url 'oblivio:profile' %}" class="row g-2 align-items-start mb-3" aria-label="Filter attributes">
+      <div class="col-sm-4 col-lg-3">
+        {% bootstrap_field attribute_filter.form.kind wrapper_class="mb-0" %}
+      </div>
+      <div class="col-sm-4 col-lg-3">
+        {% bootstrap_field attribute_filter.form.active wrapper_class="mb-0" %}
+      </div>
+      <div class="col-sm-auto align-self-end d-flex gap-2">
+        <button class="btn btn-outline-primary" type="submit">Filter</button>
+        <a class="btn btn-outline-secondary" href="{% url 'oblivio:profile' %}">Clear</a>
+      </div>
+    </form>
+    {% render_table attributes_table %}
     <a class="btn btn-outline-danger oblivio-action mt-2" href="{% url 'oblivio:profile-delete' %}"><span class="bi bi-trash" aria-hidden="true"></span> Delete profile</a>
   {% else %}
     <h1 class="h3 mb-3">Create your profile</h1>

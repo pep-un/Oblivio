@@ -15,4 +15,15 @@ minified icon-font stylesheet and its WOFF/WOFF2 fonts. Upstream files are
 available at https://github.com/twbs/icons/tree/v1.13.1/font. The complete icon
 set is served locally; no CDN or JavaScript is required.
 
-Django is the only direct Python requirement. Its transitive dependencies retain their upstream license notices in the installed distributions. Django and asgiref use BSD-3-Clause; sqlparse uses BSD. See their package metadata and included license files.
+Direct Python dependencies are pinned in requirements.txt. Their upstream
+license notices are retained in the installed distributions:
+
+- [Django](https://pypi.org/project/Django/) — BSD-3-Clause.
+- [django-bootstrap5 26.4](https://pypi.org/project/django-bootstrap5/26.4/) — BSD-3-Clause; server-side Bootstrap form rendering.
+- [django-tables2 3.0.1](https://pypi.org/project/django-tables2/3.0.1/) — BSD-2-Clause; server-side HTML table generation.
+- [django-filter 26.2](https://pypi.org/project/django-filter/26.2/) — BSD-3-Clause; validated queryset filters.
+
+Django's transitive dependencies also retain their upstream notices:
+asgiref uses BSD-3-Clause and sqlparse uses BSD. See their package metadata
+and included license files. No third-party JavaScript or CDN assets are loaded
+by these extensions.

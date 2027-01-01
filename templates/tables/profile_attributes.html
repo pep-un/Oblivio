@@ -1,0 +1,17 @@
+{% extends "django_tables2/bootstrap5-responsive.html" %}
+
+{% block table.tbody.row %}
+  <tr {{ row.attrs.as_html }}>
+    {% for column, cell in row.items %}
+      {% if column.name == "kind" %}
+        <th scope="row" {{ column.attrs.td.as_html }}>{{ cell }}</th>
+      {% else %}
+        <td {{ column.attrs.td.as_html }}>{{ cell }}</td>
+      {% endif %}
+    {% endfor %}
+  </tr>
+{% endblock %}
+
+{% block table.tbody.empty_text %}
+  <tr><td colspan="{{ table.columns|length }}" class="text-secondary">{{ table.empty_text }}</td></tr>
+{% endblock %}

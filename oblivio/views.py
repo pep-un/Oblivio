@@ -6,9 +6,11 @@ from django.urls import reverse_lazy
 from django.utils.functional import cached_property
 from django.views.generic import CreateView, DeleteView, FormView, TemplateView, UpdateView
 
+from .filters import ProfileAttributeFilter
 from .forms import ProfileAttributeForm, ProfileForm
 from .mixins import OwnerScopedQuerySetMixin
 from .models import Profile, ProfileAttribute
+from .tables import ProfileAttributeTable
 
 
 class FoundationView(LoginRequiredMixin, TemplateView):
@@ -53,16 +55,37 @@ class ProfileView(LoginRequiredMixin, FormView):
         return kwargs
 
     def get_context_data(self, **kwargs):
+        context = super().get_context_data(profile=self.profile, **kwargs)
+        if self.profile is None:
+            return context
+
+        # Scope the queryset before applying any user-controlled filter.
+        attribute_filter = ProfileAttributeFilter(
+            self.request.GET or None, queryset=self.profile.attributes.all()
+        )
+        invalid = attribute_filter.is_bound and not attribute_filter.is_valid()
         attributes = sorted(
-            self.profile.attributes.all(),
+            attribute_filter.queryset.none() if invalid else attribute_filter.qs,
             key=lambda attribute: (
                 attribute.get_kind_display().casefold(),
                 not attribute.active,
                 attribute.value.casefold(),
                 attribute.pk,
             ),
-        ) if self.profile else []
-        return super().get_context_data(profile=self.profile, attributes=attributes, **kwargs)
+        )
+        filtered = attribute_filter.is_bound and (
+            invalid or attribute_filter.form.has_changed()
+        )
+        context.update(
+            attribute_filter=attribute_filter,
+            attributes_table=ProfileAttributeTable(
+                attributes,
+                empty_text=(
+                    "No attributes match these filters." if filtered else "No attributes yet."
+                ),
+            ),
+        )
+        return context
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):

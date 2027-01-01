@@ -4,7 +4,9 @@ from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from oblivio.filters import ProfileAttributeFilter
 from oblivio.models import Profile, ProfileAttribute
+from oblivio.tables import ProfileAttributeTable
 
 User = get_user_model()
 
@@ -267,7 +269,7 @@ class AttributeTests(TestCase):
         self.assertContains(response, '<th scope="col">Type</th>', html=True)
         self.assertContains(response, self.own.value)
         self.assertContains(response, "Former City")
-        self.assertContains(response, "Inactive")
+        self.assertContains(response, '<span class="text-secondary">Inactive</span>', html=True)
         self.assertContains(response, reverse("oblivio:attribute-edit", args=[self.own.pk]))
         self.assertContains(response, reverse("oblivio:attribute-delete", args=[self.own.pk]))
         self.assertNotContains(response, self.foreign.value)
@@ -303,11 +305,79 @@ class AttributeTests(TestCase):
             "Alias value", "another City", "Synthetic City", "Z City", "A City",
             "beta@example.invalid", "Zulu@example.invalid", "alpha@example.invalid", "Address value",
         ]
-        self.assertEqual([a.value for a in response.context["attributes"]], expected)
+        table = response.context["attributes_table"]
+        self.assertIsInstance(table, ProfileAttributeTable)
+        self.assertEqual([row.record.value for row in table.rows], expected)
         body = response.content.decode()
         positions = [body.index(f'<td class="text-break">{value}</td>') for value in expected]
         self.assertEqual(positions, sorted(positions))
         self.assertNotContains(response, self.foreign.value)
+
+    def test_profile_filters_are_composable_and_owner_scoped(self):
+        inactive_city = ProfileAttribute.objects.create(
+            profile=self.profile, kind="city", value="Former City", active=False
+        )
+        email = ProfileAttribute.objects.create(
+            profile=self.profile, kind="email", value="active@example.invalid"
+        )
+        url = reverse("oblivio:profile")
+        for filters, expected in (
+            ({"kind": "city"}, [self.own, inactive_city]),
+            ({"active": "false"}, [inactive_city]),
+            ({"active": "true"}, [self.own, email]),
+            ({"kind": "city", "active": "false"}, [inactive_city]),
+            ({"kind": "", "active": ""}, [self.own, inactive_city, email]),
+        ):
+            with self.subTest(filters=filters):
+                response = self.client.get(url, {**filters, "profile": self.other_profile.pk})
+                self.assertEqual(response.status_code, 200)
+                self.assertIsInstance(response.context["attribute_filter"], ProfileAttributeFilter)
+                self.assertEqual(
+                    [row.record for row in response.context["attributes_table"].rows],
+                    expected,
+                )
+                for attribute in expected:
+                    self.assertContains(response, attribute.value)
+                self.assertNotContains(response, self.foreign.value)
+                self.assertNotContains(
+                    response, reverse("oblivio:attribute-edit", args=[self.foreign.pk])
+                )
+
+    def test_filter_no_matches_and_invalid_choices(self):
+        url = reverse("oblivio:profile")
+        for params in ({"kind": "alias"}, {"kind": "invalid"}, {"active": "invalid"}):
+            with self.subTest(params=params):
+                response = self.client.get(url, params)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "No attributes match these filters.")
+                self.assertNotContains(response, self.own.value)
+                self.assertNotContains(response, self.foreign.value)
+                self.assertEqual(len(response.context["attributes_table"].rows), 0)
+                if "invalid" in params.values():
+                    self.assertTrue(response.context["attribute_filter"].form.errors)
+                    self.assertContains(response, "Select a valid choice.")
+
+    def test_filter_form_uses_only_categorical_fields_without_remote_assets(self):
+        response = self.client.get(reverse("oblivio:profile"))
+        self.assertEqual(list(response.context["attribute_filter"].form.fields), ["kind", "active"])
+        self.assertContains(response, 'aria-label="Filter attributes"')
+        self.assertContains(response, 'name="kind"')
+        self.assertContains(response, 'name="active"')
+        self.assertNotContains(response, 'name="value"')
+        self.assertNotContains(response, 'name="label"')
+        self.assertNotContains(response, '<script')
+        self.assertNotContains(response, "cdn.jsdelivr.net")
+
+    def test_filter_parameters_do_not_change_fixed_order_or_paginate_profile(self):
+        ProfileAttribute.objects.create(
+            profile=self.profile, kind="alias", value="Synthetic Alias"
+        )
+        response = self.client.get(reverse("oblivio:profile"), {"sort": "-kind", "page": "9"})
+        self.assertEqual(
+            [row.record.value for row in response.context["attributes_table"].rows],
+            ["Synthetic Alias", self.own.value],
+        )
+        self.assertNotContains(response, 'aria-label="Table navigation"')
 
     def test_attribute_forms_share_aligned_fields_and_button_order(self):
         for url in (reverse("oblivio:attribute-create"),

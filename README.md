@@ -43,7 +43,10 @@ Open http://127.0.0.1:8000. Use the development server on loopback only.
 SQLite stores the database at `db.sqlite3` by default; set
 `DATABASE_PATH` to use another local file (its parent directory must exist).
 Keep the generated secret private and stable across sessions if needed.
-Run Django commands from the repository root.
+Run Django commands from the repository root. After updating an existing checkout,
+rerun `pip install -r requirements.txt` to install the pinned UI extensions.
+The application serves Bootstrap CSS and Bootstrap Icons locally; tables,
+forms and filters are rendered server-side without JavaScript.
 
 To run the checks from the repository root:
 
