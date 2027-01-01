@@ -2,7 +2,6 @@ import re
 from html import unescape
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -12,26 +11,21 @@ from django.views.generic import DeleteView, UpdateView
 from oblivio.models import Match, Profile, ProfileAttribute, Resource
 from oblivio.services import delete_match, resource_revision, update_match_resolution
 
+from .helpers import create_owner
+
 
 class MatchManagementTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="management-owner")
-        cls.other = User.objects.create_user(username="management-other")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Owner")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Other")
-        cls.email = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="email", value="personal@example.invalid"
-        )
-        cls.phone = ProfileAttribute.objects.create(profile=cls.profile, kind="phone", value="0123456789")
-        cls.alias = ProfileAttribute.objects.create(profile=cls.profile, kind="alias", value="Alias")
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="email", value="foreign-private@example.invalid"
-        )
-        cls.resource = Resource.objects.create(profile=cls.profile, url="https://own.example/")
-        cls.other_resource = Resource.objects.create(profile=cls.profile, url="https://other.example/")
-        cls.foreign_resource = Resource.objects.create(profile=cls.foreign, url="https://foreign.example/")
+        cls.user, cls.profile = create_owner("management-owner", "Owner")
+        cls.other, cls.foreign = create_owner("management-other", "Other")
+        cls.email = cls.profile.attributes.create(kind="email", value="personal@example.invalid")
+        cls.phone = cls.profile.attributes.create(kind="phone", value="0123456789")
+        cls.alias = cls.profile.attributes.create(kind="alias", value="Alias")
+        cls.foreign_attribute = cls.foreign.attributes.create(kind="email", value="foreign-private@example.invalid")
+        cls.resource = cls.profile.resources.create(url="https://own.example/")
+        cls.other_resource = cls.profile.resources.create(url="https://other.example/")
+        cls.foreign_resource = cls.foreign.resources.create(url="https://foreign.example/")
         now = timezone.now()
         cls.positive = Match.objects.create(
             resource=cls.resource, attribute=cls.email,
@@ -90,9 +84,7 @@ class MatchManagementTests(TestCase):
 
     def test_plain_text_url_and_site_filters_combine_and_count(self):
         url_match = Match.objects.create(
-            resource=Resource.objects.create(
-                profile=self.profile, url="https://News.Example/path/OWN.example?search=ALPHA"
-            ), attribute=self.email,
+            resource=self.profile.resources.create(url="https://News.Example/path/OWN.example?search=ALPHA"), attribute=self.email,
         )
         ids, response = self.filtered_ids(url="  alpha  ")
         self.assertEqual(ids, {url_match.pk})
@@ -116,14 +108,10 @@ class MatchManagementTests(TestCase):
 
     def test_site_is_literal_hostname_only_including_ipv6(self):
         special = Match.objects.create(
-            resource=Resource.objects.create(
-                profile=self.profile, url="https://news.example:8443/path?query=own.example"
-            ), attribute=self.email,
+            resource=self.profile.resources.create(url="https://news.example:8443/path?query=own.example"), attribute=self.email,
         )
         ipv6 = Match.objects.create(
-            resource=Resource.objects.create(
-                profile=self.profile, url="http://[2001:DB8::1]:9090/"
-            ), attribute=self.email,
+            resource=self.profile.resources.create(url="http://[2001:DB8::1]:9090/"), attribute=self.email,
         )
         for query, expected in (
             ("NEWS.EX", {special.pk}), ("8443", set()), ("path", set()),
@@ -162,7 +150,7 @@ class MatchManagementTests(TestCase):
 
     def test_pagination_preserves_active_filter_and_excludes_foreign_matches(self):
         Match.objects.bulk_create([
-            Match(resource=Resource.objects.create(profile=self.profile, url=f"https://own.example/{i}"),
+            Match(resource=self.profile.resources.create(url=f"https://own.example/{i}"),
                   attribute=self.email, validation_status=Match.ValidationStatus.DISCOVERED)
             for i in range(28)
         ])
@@ -190,7 +178,11 @@ class MatchManagementTests(TestCase):
         self.assertContains(detail, "Delete match")
         for match in (self.negative, self.discovered, self.removed):
             detail = self.client.get(self.action_url(match, "detail"))
-            self.assertContains(detail, '<button type="button" class="btn btn-outline-primary oblivio-action" disabled><span class="bi bi-check-circle" aria-hidden="true"></span> Mark removed</button>', html=True)
+            self.assertContains(detail, 'disabled>Mark removed</button>')
+            if match.is_resolved:
+                self.assertContains(detail, self.action_url(match, "resolution"))
+            else:
+                self.assertNotContains(detail, self.action_url(match, "resolution"))
         self.assertContains(self.client.get(self.action_url(self.removed, "detail")), "Reopen")
 
     def test_quick_validation_forms_confirm_directly_and_preserve_filters(self):

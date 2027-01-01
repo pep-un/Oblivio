@@ -166,10 +166,22 @@ class Match(models.Model):
     def is_resolved(self):
         return self.resolved_at is not None
 
+    @property
+    def is_discovered(self):
+        return self.validation_status == self.ValidationStatus.DISCOVERED
+
+    @property
+    def is_positive(self):
+        return self.validation_status == self.ValidationStatus.CONFIRMED_POSITIVE
+
+    @property
+    def can_resolve(self):
+        return self.is_positive and not self.is_resolved
+
     def get_removal_display(self):
         if self.is_resolved:
             return "Removed"
-        if self.validation_status == self.ValidationStatus.CONFIRMED_POSITIVE:
+        if self.is_positive:
             return "Not removed"
         return "Not applicable"
 

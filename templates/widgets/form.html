@@ -1,5 +1,10 @@
+{% extends "main.html" %}
+{% block title %}{% firstof page_title view.page_title view.page_heading %}{% endblock %}
+{% block spacing %}py-5{% endblock %}
+{% block panel %} bg-body border rounded-3 p-4 p-md-5{% endblock %}
+{% block content %}
 {% load django_bootstrap5 %}
-<h1 class="h3 {% if heading_compact %}mb-3{% else %}mb-4{% endif %}">{{ page_heading }}</h1>
+<h1 class="h3 {% if view.heading_compact %}mb-3{% else %}mb-4{% endif %}">{% firstof page_heading view.page_heading %}</h1>
 {% if confirmation_text %}<p>{{ confirmation_text }}</p>{% endif %}
 {% if form_notice %}<div class="alert alert-info">{{ form_notice }} <a href="{{ form_notice_url }}" class="alert-link">{{ form_notice_link }}</a></div>{% endif %}
 <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %}>
@@ -12,7 +17,8 @@
   {% endif %}
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
-    {% if cancel_url %}<a class="btn btn-outline-secondary oblivio-action" href="{{ cancel_url }}">Cancel</a>{% endif %}
-    <button class="btn {% if confirmation_text %}btn-danger{% else %}btn-primary{% endif %} oblivio-action" type="submit">{% if confirmation_text %}<span class="bi bi-trash" aria-hidden="true"></span> {% endif %}{{ submit_label }}</button>
+    {% if view.cancel_url %}<a class="btn btn-outline-secondary oblivio-action" href="{{ view.cancel_url }}">Cancel</a>{% endif %}
+    <button class="btn {% if confirmation_text %}btn-danger{% else %}btn-primary{% endif %} oblivio-action" type="submit">{% if confirmation_text %}<span class="bi bi-trash" aria-hidden="true"></span> {% endif %}{% firstof submit_label view.submit_label %}</button>
   </div>
 </form>
+{% endblock %}

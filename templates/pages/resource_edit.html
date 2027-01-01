@@ -1,3 +1,6 @@
+{% extends "main.html" %}
+{% block title %}Edit matches{% endblock %}
+{% block content %}
 {% load django_bootstrap5 %}
 <form method="post">
   {% csrf_token %}
@@ -28,9 +31,9 @@
           <thead>
             <tr>
               <th scope="col">Select</th>
-              <th scope="col">Personal data</th>
-              <th scope="col">Validation</th>
-              <th scope="col">Removal</th>
+              <th scope="col" class="match-col-type">Personal data</th>
+              <th scope="col" class="match-col-validation">Validation</th>
+              <th scope="col" class="match-col-removal">Removal</th>
               <th scope="col">Notes</th>
               <th scope="col" class="text-end">Actions</th>
             </tr>
@@ -44,22 +47,19 @@
                   {% bootstrap_form_errors row type="non_fields" %}
                   {% bootstrap_field row.bulk_selected show_label="skip" wrapper_class="mb-0" %}
                 </td>
-                <th scope="row" class="fw-normal text-break">
+                <th scope="row" class="fw-normal text-break match-col-type">
                   <div>{{ match.attribute.get_kind_display }}{% if match.attribute.label %} ({{ match.attribute.label }}){% endif %}</div>
                   <div class="text-secondary small">{{ match.attribute.value }}</div>
                   {% if not match.attribute.active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
                 </th>
-                <td>{% bootstrap_field row.validation_status show_label="skip" wrapper_class="mb-0" %}</td>
-                <td class="text-nowrap">
+                <td class="match-col-validation">{% bootstrap_field row.validation_status show_label="skip" wrapper_class="mb-0" %}</td>
+                <td class="match-col-removal text-nowrap">
                   {{ match.get_removal_display }}
                   {% if match.resolved_at %}<div class="text-secondary small">{{ match.resolved_at }}</div>{% endif %}
                 </td>
                 <td>{% bootstrap_field row.notes show_label="skip" wrapper_class="mb-0" %}</td>
                 <td class="text-end text-nowrap">
-                  {% if match.validation_status == "confirmed_positive" %}
-                    <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:match-resolution' match.pk %}">{% if match.is_resolved %}Reopen{% else %}Mark removed{% endif %}</a>
-                  {% endif %}
-                  <a class="btn btn-outline-danger btn-sm" href="{% url 'oblivio:match-delete' match.pk %}">Delete</a>
+                  {% include "widgets/match_actions.html" with match=match only %}
                 </td>
               </tr>
             {% empty %}
@@ -75,3 +75,4 @@
     <button class="btn btn-primary" type="submit">Save changes</button>
   </div>
 </form>
+{% endblock %}

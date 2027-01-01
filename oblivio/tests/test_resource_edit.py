@@ -1,43 +1,32 @@
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
-from django.db import IntegrityError
+from django.db import IntegrityError, OperationalError
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import UpdateView
 
-from oblivio.models import Match, Profile, ProfileAttribute, Resource
+from oblivio.models import Match, ProfileAttribute
 from oblivio.services import resource_revision
+
+from .helpers import create_owner
 
 
 class ResourceEditTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="edit-owner")
-        cls.other = User.objects.create_user(username="edit-foreign")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Owner")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Other")
-        cls.email = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="email", value="personal@example.invalid",
+        cls.user, cls.profile = create_owner("edit-owner", "Owner")
+        cls.other, cls.foreign = create_owner("edit-foreign", "Other")
+        cls.email = cls.profile.attributes.create(kind="email", value="personal@example.invalid",
             label="Work", active=False,
         )
-        cls.phone = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="phone", value="0123456789"
-        )
-        cls.alias = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="alias", value="<script>Alias</script>"
-        )
-        cls.inactive = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="other", value="Unlinked inactive", active=False
-        )
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="alias", value="Foreign private value"
-        )
-        cls.resource = Resource.objects.create(profile=cls.profile, url="https://own.example/")
-        cls.other_resource = Resource.objects.create(profile=cls.profile, url="https://other.example/")
-        cls.foreign_resource = Resource.objects.create(profile=cls.foreign, url="https://foreign.example/")
+        cls.phone = cls.profile.attributes.create(kind="phone", value="0123456789")
+        cls.alias = cls.profile.attributes.create(kind="alias", value="<script>Alias</script>")
+        cls.inactive = cls.profile.attributes.create(kind="other", value="Unlinked inactive", active=False)
+        cls.foreign_attribute = cls.foreign.attributes.create(kind="alias", value="Foreign private value")
+        cls.resource = cls.profile.resources.create(url="https://own.example/")
+        cls.other_resource = cls.profile.resources.create(url="https://other.example/")
+        cls.foreign_resource = cls.foreign.resources.create(url="https://foreign.example/")
         now = timezone.now()
         cls.email_match = Match.objects.create(
             resource=cls.resource, attribute=cls.email,
@@ -95,12 +84,14 @@ class ResourceEditTests(TestCase):
         self.assertEqual(self.phone_match.notes, " Original phone note ")
         self.assertEqual(self.phone_match.validation_status, Match.ValidationStatus.DISCOVERED)
 
-    def test_page_prechecks_all_linked_attributes_and_reuses_shared_fields(self):
+    def test_page_prechecks_linked_attributes_and_renders_editable_fields(self):
         r = self.client.get(self.url)
         self.assertIsInstance(r.context["view"], UpdateView)
         self.assertTemplateUsed(r, "main.html")
         self.assertTemplateUsed(r, "pages/resource_edit.html")
-        self.assertTemplateUsed(r, "widgets/form_fields.html")
+        for name in ("url", "revision", "confirm_removals", "matches-0-notes", "matches-1-notes"):
+            self.assertContains(r, f'name="{name}"', count=1)
+        self.assertContains(r, ' checked>', count=2)
         form = r.context["form"]
         self.assertEqual(set(form.initial["attributes"]), {self.email.pk, self.phone.pk})
         self.assertFalse(form.fields["url"].disabled)
@@ -260,6 +251,14 @@ class ResourceEditTests(TestCase):
         response = self.client.post(self.url, data)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.resource.matches.count(), 3)
+
+    def test_database_lock_is_retryable_but_other_database_errors_propagate(self):
+        with patch("oblivio.views.update_resource_matches", side_effect=OperationalError("database is locked")):
+            self.assertContains(self.client.post(self.url, self.payload()), "The database is busy")
+        with patch("oblivio.views.update_resource_matches", side_effect=OperationalError("unexpected")):
+            with self.assertRaises(OperationalError):
+                self.client.post(self.url, self.payload())
+        self.assert_original()
 
     def test_partial_failure_rolls_back_url_notes_and_deletion(self):
         data = self.payload(

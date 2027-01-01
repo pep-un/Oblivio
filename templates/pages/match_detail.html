@@ -1,3 +1,6 @@
+{% extends "main.html" %}
+{% block title %}Resource details{% endblock %}
+{% block content %}
 {% include "widgets/resource_header.html" with editing=False %}
 <section class="card">
   <div class="card-body">
@@ -18,31 +21,26 @@
           <th scope="col" class="text-end">Actions</th>
         </tr></thead>
         <tbody>
-          {% for item in validation_rows %}
-            {% with record=item.match %}
-              <tr>
-                <th scope="row" class="fw-normal text-break">
-                  <div>{{ record.attribute.get_kind_display }}{% if record.attribute.label %} ({{ record.attribute.label }}){% endif %}</div>
-                  <div class="text-secondary small">{{ record.attribute.value }}</div>
-                  {% if not record.attribute.active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
-                </th>
-                <td class="text-nowrap">
-                  {% include "widgets/match_validation.html" with record=record revision=item.revision %}
-                  {% if record.validation_at %}<div class="text-secondary small">{{ record.validation_at }}</div>{% endif %}
-                </td>
-                <td class="text-nowrap">
-                  {{ record.get_removal_display }}
-                  {% if record.resolved_at %}<div class="text-secondary small">{{ record.resolved_at }}</div>{% endif %}
-                </td>
-                <td class="text-break">{% if record.notes %}{{ record.notes|linebreaksbr }}{% else %}—{% endif %}</td>
-                <td class="text-end text-nowrap">
-                  {% if record.validation_status == "confirmed_positive" %}
-                    <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:match-resolution' record.pk %}">{% if record.is_resolved %}Reopen{% else %}Mark removed{% endif %}</a>
-                  {% endif %}
-                  <a class="btn btn-outline-danger btn-sm" href="{% url 'oblivio:match-delete' record.pk %}" aria-label="Delete match">Delete</a>
-                </td>
-              </tr>
-            {% endwith %}
+          {% for record in resource_matches %}
+            <tr id="match-{{ record.pk }}"{% if record.pk == selected_id %} class="table-active" aria-current="location"{% endif %}>
+              <th scope="row" class="fw-normal text-break">
+                <div>{{ record.attribute.get_kind_display }}{% if record.attribute.label %} ({{ record.attribute.label }}){% endif %}</div>
+                <div class="text-secondary small">{{ record.attribute.value }}</div>
+                {% if not record.attribute.active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
+              </th>
+              <td class="text-nowrap">
+                {% include "widgets/match_validation.html" %}
+                {% if record.validation_at %}<div class="text-secondary small">{{ record.validation_at }}</div>{% endif %}
+              </td>
+              <td class="text-nowrap">
+                {{ record.get_removal_display }}
+                {% if record.resolved_at %}<div class="text-secondary small">{{ record.resolved_at }}</div>{% endif %}
+              </td>
+              <td class="text-break">{% if record.notes %}{{ record.notes|linebreaksbr }}{% else %}—{% endif %}</td>
+              <td class="text-end text-nowrap">
+                {% include "widgets/match_actions.html" with match=record only %}
+              </td>
+            </tr>
           {% empty %}
             <tr><td colspan="5" class="text-secondary">No matches associated with this resource.</td></tr>
           {% endfor %}
@@ -51,3 +49,4 @@
     </div>
   </div>
 </section>
+{% endblock %}

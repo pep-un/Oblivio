@@ -4,7 +4,6 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from .models import Match, ProfileAttribute
-from .services import resource_revision
 
 
 class ProfileAttributeTable(tables.Table):
@@ -70,10 +69,6 @@ class MatchTable(tables.Table):
     )
     validation_status = tables.TemplateColumn(
         template_name="widgets/match_validation.html",
-        extra_context=lambda record: {
-            "revision": resource_revision(record.resource, [record])
-            if record.validation_status == Match.ValidationStatus.DISCOVERED else "",
-        },
         verbose_name="Validation",
         attrs={"cell": {"class": "match-col-validation text-nowrap"}},
     )
@@ -105,11 +100,10 @@ class MatchTable(tables.Table):
             {"url": reverse("oblivio:resource-edit", args=[record.resource_id]),
              "label": "Edit matches at this URL", "title": "Edit", "icon": "pencil"},
         ]
-        can_remove = record.validation_status == Match.ValidationStatus.CONFIRMED_POSITIVE and not record.is_resolved
         actions.append({
-            "url": reverse("oblivio:match-resolution", args=[record.pk]) if can_remove else None,
+            "url": reverse("oblivio:match-resolution", args=[record.pk]) if record.can_resolve else None,
             "label": "Mark removed", "title": "Mark removed", "icon": "check-circle",
-            "disabled": not can_remove,
+            "disabled": not record.can_resolve,
         })
         if record.is_resolved:
             actions.append({

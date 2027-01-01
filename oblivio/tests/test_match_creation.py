@@ -8,9 +8,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from oblivio.forms import MatchCreateForm
-from oblivio.models import Match, Profile, ProfileAttribute, Resource
+from oblivio.models import Match, Resource
 from oblivio.resource_urls import canonicalize_url
 from oblivio.services import create_matches
+
+from .helpers import create_owner
 
 
 class URLTests(SimpleTestCase):
@@ -43,22 +45,15 @@ class URLTests(SimpleTestCase):
 class MatchCreationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="match-owner")
-        cls.other = User.objects.create_user(username="match-other")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Owner")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Other")
+        cls.user, cls.profile = create_owner("match-owner", "Owner")
+        cls.other, cls.foreign = create_owner("match-other", "Other")
         cls.attributes = [
-            ProfileAttribute.objects.create(profile=cls.profile, kind="email", value="personal@example.invalid"),
-            ProfileAttribute.objects.create(profile=cls.profile, kind="email", value="work@example.invalid", label="Work"),
-            ProfileAttribute.objects.create(profile=cls.profile, kind="alias", value="<script>synthetic</script>"),
+            cls.profile.attributes.create(kind="email", value="personal@example.invalid"),
+            cls.profile.attributes.create(kind="email", value="work@example.invalid", label="Work"),
+            cls.profile.attributes.create(kind="alias", value="<script>synthetic</script>"),
         ]
-        cls.inactive = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="other", value="inactive synthetic", active=False
-        )
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="other", value="foreign synthetic"
-        )
+        cls.inactive = cls.profile.attributes.create(kind="other", value="inactive synthetic", active=False)
+        cls.foreign_attribute = cls.foreign.attributes.create(kind="other", value="foreign synthetic")
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -193,7 +188,7 @@ class MatchCreationTests(TestCase):
         self.submit(attributes=self.ids[:1])
         resource = Resource.objects.get()
         for create in (
-            lambda: Resource.objects.create(profile=self.profile, url=resource.url),
+            lambda: self.profile.resources.create(url=resource.url),
             lambda: Match.objects.create(resource=resource, attribute=self.attributes[0]),
             lambda: Match.objects.create(resource=resource, attribute=self.attributes[1], resolved_at=timezone.now()),
         ):

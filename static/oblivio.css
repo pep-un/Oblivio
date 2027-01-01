@@ -4,7 +4,12 @@
     max-inline-size: 100%;
 }
 
+.btn-group-sm > .btn {
+    inline-size: 2rem;
+}
+
 .validation-thumbs > .btn {
+    inline-size: auto;
     block-size: 1.75em;
     aspect-ratio: 1 / 1;
     padding: 0;

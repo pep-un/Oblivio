@@ -10,6 +10,13 @@ from .models import Match, Profile, ProfileAttribute, Resource
 from .resource_urls import canonicalize_url
 
 
+def _check_profile(profile: Profile) -> None:
+    if not Profile.objects.select_for_update().filter(
+        pk=profile.pk, owner_id=profile.owner_id
+    ).exists():
+        raise ValidationError("The current profile is no longer available.")
+
+
 @transaction.atomic
 def create_matches(*, profile: Profile, url: str, attributes, notes: str = "") -> tuple[int, int]:
     """Create missing matches as one unit; return (created, existing)."""
@@ -18,10 +25,7 @@ def create_matches(*, profile: Profile, url: str, attributes, notes: str = "") -
     if not attribute_ids or None in attribute_ids:
         raise ValidationError("Select at least one active attribute.")
     # Recheck the profile and all choices; a bound form may have become stale.
-    if not Profile.objects.select_for_update().filter(
-        pk=profile.pk, owner_id=profile.owner_id
-    ).exists():
-        raise ValidationError("The current profile is no longer available.")
+    _check_profile(profile)
     selected = list(
         ProfileAttribute.objects.active_for_profile(profile)
         .select_for_update().filter(pk__in=attribute_ids).order_by("pk")
@@ -78,10 +82,7 @@ def update_resource_matches(
 ) -> tuple[int, int, int]:
     """Update shared resource data and its match set as a single transaction."""
     canonical_url = canonicalize_url(url)
-    if not Profile.objects.select_for_update().filter(
-        pk=profile.pk, owner_id=profile.owner_id
-    ).exists():
-        raise ValidationError("The current profile is no longer available.")
+    _check_profile(profile)
     try:
         resource = Resource.objects.select_for_update().get(pk=resource_id, profile=profile)
     except Resource.DoesNotExist:
@@ -155,10 +156,7 @@ def update_resource_matches(
 
 def _lock_review_match(*, profile: Profile, match_id: int, revision: str) -> Match:
     """Recheck the current profile, selected match and displayed revision within a transaction."""
-    if not Profile.objects.select_for_update().filter(
-        pk=profile.pk, owner_id=profile.owner_id
-    ).exists():
-        raise ValidationError("The current profile is no longer available.")
+    _check_profile(profile)
     try:
         match = Match.objects.select_for_update().select_related("resource", "attribute").get(
             pk=match_id, resource__profile=profile, attribute__profile=profile
@@ -176,7 +174,7 @@ def _lock_review_match(*, profile: Profile, match_id: int, revision: str) -> Mat
 def confirm_discovered_match(*, profile: Profile, match_id: int, revision: str, status: str):
     """Confirm a discovered match directly from the inventory."""
     match = _lock_review_match(profile=profile, match_id=match_id, revision=revision)
-    if match.validation_status != Match.ValidationStatus.DISCOVERED or status not in (
+    if not match.is_discovered or status not in (
         Match.ValidationStatus.CONFIRMED_POSITIVE, Match.ValidationStatus.CONFIRMED_NEGATIVE,
     ):
         raise ValidationError("Only discovered matches can be confirmed using this action.")
@@ -188,13 +186,13 @@ def confirm_discovered_match(*, profile: Profile, match_id: int, revision: str, 
 def update_match_resolution(*, profile: Profile, match_id: int, revision: str, action: str, note: str):
     """Mark a confirmed positive match removed or reopen it, with a required note."""
     match = _lock_review_match(profile=profile, match_id=match_id, revision=revision)
-    if match.validation_status != Match.ValidationStatus.CONFIRMED_POSITIVE:
+    if not match.is_positive:
         raise ValidationError("Only confirmed positive matches may be marked removed or reopened.")
     note = note.strip()
     if not note:
         raise ValidationError("Enter a note for this action.")
     now = timezone.now()
-    if action == "remove" and not match.is_resolved:
+    if action == "remove" and match.can_resolve:
         match.resolved_at = now
         label = "Marked removed"
     elif action == "reopen" and match.is_resolved:

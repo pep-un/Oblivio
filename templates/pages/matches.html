@@ -1,3 +1,6 @@
+{% extends "main.html" %}
+{% block title %}Matches{% endblock %}
+{% block content %}
 {% load django_tables2 %}
 
 <h1 class="h3 mb-3">Matches</h1>
@@ -10,3 +13,4 @@
   <div class="alert alert-info">Create your profile to start recording exposures. <a class="alert-link" href="{% url 'oblivio:profile' %}">Create profile</a></div>
 {% endif %}
 {% render_table table %}
+{% endblock %}

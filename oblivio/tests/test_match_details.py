@@ -4,28 +4,22 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import DetailView
 
-from oblivio.models import Match, Profile, ProfileAttribute, Resource
+from oblivio.models import Match, Profile
+
+from .helpers import create_owner
 
 
 class MatchDetailsTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="detail-owner")
-        cls.other = User.objects.create_user(username="detail-other")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Owner")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Other")
-        cls.attribute = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="email", value="personal@example.invalid",
+        cls.user, cls.profile = create_owner("detail-owner", "Owner")
+        cls.other, cls.foreign = create_owner("detail-other", "Other")
+        cls.attribute = cls.profile.attributes.create(kind="email", value="personal@example.invalid",
             label="Work", active=False,
         )
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="alias", value="foreign-private-value"
-        )
-        cls.resource = Resource.objects.create(
-            profile=cls.profile, url="https://own.example/<script>test</script>"
-        )
-        cls.foreign_resource = Resource.objects.create(profile=cls.foreign, url="https://foreign.example/")
+        cls.foreign_attribute = cls.foreign.attributes.create(kind="alias", value="foreign-private-value")
+        cls.resource = cls.profile.resources.create(url="https://own.example/<script>test</script>")
+        cls.foreign_resource = cls.foreign.resources.create(url="https://foreign.example/")
         now = timezone.now()
         cls.match = Match.objects.create(
             resource=cls.resource, attribute=cls.attribute, notes="<b>Original note</b>\nNext line",
@@ -38,7 +32,7 @@ class MatchDetailsTests(TestCase):
         # Database writes outside the normal service can create inconsistent
         # records. Both directions must be excluded from all business views.
         cls.cross_resource_match = Match.objects.create(resource=cls.foreign_resource, attribute=cls.attribute)
-        cls.cross_attribute_resource = Resource.objects.create(profile=cls.profile, url="https://inconsistent.example/")
+        cls.cross_attribute_resource = cls.profile.resources.create(url="https://inconsistent.example/")
         cls.cross_attribute_match = Match.objects.create(
             resource=cls.cross_attribute_resource, attribute=cls.foreign_attribute
         )
@@ -83,6 +77,22 @@ class MatchDetailsTests(TestCase):
         self.assertEqual(self.client.post(self.detail_url, {"notes": "Changed"}).status_code, 405)
         self.match.refresh_from_db()
         self.assertEqual(self.match.notes, "<b>Original note</b>\nNext line")
+
+    def test_resource_and_match_routes_share_rows_and_scope_the_selection(self):
+        sibling = Match.objects.create(
+            resource=self.resource, attribute=self.profile.attributes.create(kind="alias", value="Sibling"))
+        resource_url = reverse("oblivio:resource-detail", args=[self.resource.pk])
+        response = self.client.get(resource_url)
+        self.assertContains(response, "Sibling")
+        self.assertNotContains(response, 'aria-current="location"')
+        selected = self.client.get(reverse("oblivio:match-detail", args=[sibling.pk]))
+        self.assertContains(selected, 'aria-current="location"', count=1)
+        self.assertContains(selected, f'id="match-{sibling.pk}" class="table-active"')
+        self.assertContains(selected, "personal@example.invalid")
+        for page in (response, selected):
+            self.assertContains(page, 'name="revision"', count=1)
+        foreign = reverse("oblivio:resource-detail", args=[self.foreign_resource.pk])
+        self.assertEqual(self.client.get(foreign).status_code, 404)
 
     def test_previous_match_edit_url_redirects_to_shared_resource_editor(self):
         self.assertRedirects(

@@ -7,27 +7,21 @@ from django.urls import reverse
 from django.utils import timezone
 from django_tables2 import SingleTableView
 
-from oblivio.models import Match, Profile, ProfileAttribute, Resource
+from oblivio.models import Match, Profile
+
+from .helpers import create_owner
 
 
 class MatchListTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="inventory-test")
-        cls.other = User.objects.create_user(username="inventory-foreign")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Inventory")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Foreign")
-        cls.attribute = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="email", value="private@example.invalid",
+        cls.user, cls.profile = create_owner("inventory-test", "Inventory")
+        cls.other, cls.foreign = create_owner("inventory-foreign", "Foreign")
+        cls.attribute = cls.profile.attributes.create(kind="email", value="private@example.invalid",
             label="Confidential label",
         )
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="alias", value="Foreign private value"
-        )
-        cls.foreign_resource = Resource.objects.create(
-            profile=cls.foreign, url="https://foreign.example/"
-        )
+        cls.foreign_attribute = cls.foreign.attributes.create(kind="alias", value="Foreign private value")
+        cls.foreign_resource = cls.foreign.resources.create(url="https://foreign.example/")
         Match.objects.create(resource=cls.foreign_resource, attribute=cls.foreign_attribute)
 
     def setUp(self):
@@ -35,7 +29,7 @@ class MatchListTests(TestCase):
         self.url = reverse("oblivio:match-list")
 
     def create_match(self, url, **kwargs):
-        resource = Resource.objects.create(profile=self.profile, url=url)
+        resource = self.profile.resources.create(url=url)
         return Match.objects.create(resource=resource, attribute=self.attribute, **kwargs)
 
     def test_list_reuses_main_and_table_widgets_and_shows_empty_state(self):
@@ -54,7 +48,7 @@ class MatchListTests(TestCase):
         self.create_match("https://own.example/<script>synthetic</script>", notes="Private note")
         # An inconsistent record cannot expose a foreign attribute or resource;
         # direct database writes do not run Django model validation.
-        own_resource = Resource.objects.create(profile=self.profile, url="https://unsafe.example/")
+        own_resource = self.profile.resources.create(url="https://unsafe.example/")
         Match.objects.create(resource=self.foreign_resource, attribute=self.attribute)
         Match.objects.create(resource=own_resource, attribute=self.foreign_attribute)
         response = self.client.get(self.url, {"profile": self.foreign.pk, "owner": self.other.pk})

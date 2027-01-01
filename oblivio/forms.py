@@ -60,12 +60,15 @@ class MatchCreateForm(ResourceMatchForm):
     field_order = ["url", "notes", "attributes"]
 
 
-class ResourceEditForm(ResourceMatchForm):
+class MatchRevisionForm(forms.Form):
+    revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
+
+
+class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
     confirm_removals = forms.BooleanField(
         required=False,
         label="Confirm deletion of unchecked matches and their notes/history",
     )
-    revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
 
     def __init__(self, *args, instance, profile, matches, **kwargs):
         self.instance = instance
@@ -113,10 +116,6 @@ class BulkValidationForm(forms.Form):
         help_text="Overrides individual validation for selected retained rows when you save.",
     )
     all_matches = forms.BooleanField(required=False, label="Apply to all retained matches")
-
-
-class MatchRevisionForm(forms.Form):
-    revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
 
 
 class MatchQuickValidationForm(MatchRevisionForm):
