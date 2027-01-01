@@ -1,4 +1,3 @@
-import logging
 import os
 import subprocess
 import sys
@@ -10,9 +9,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
-
-from config.log import SafeDjangoFormatter
-
 
 class ModelTests(TestCase):
     def test_only_foundation_user_model_exists(self):
@@ -111,14 +107,3 @@ class ConfigurationTests(SimpleTestCase):
             "assert not settings.SECURE_SSL_REDIRECT"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-
-
-class LoggingTests(SimpleTestCase):
-    def test_framework_record_omits_request_details(self):
-        record = logging.LogRecord(
-            "django.request", logging.ERROR, __file__, 1,
-            "private path /secret?value=example", (), None,
-        )
-        record.status_code = 500
-        formatted = SafeDjangoFormatter().format(record)
-        self.assertEqual(formatted, "ERROR django.request status=500")

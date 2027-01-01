@@ -96,18 +96,3 @@ try:
     URLValidator(schemes=["https"])(OBLIVIO_SOURCE_URL)
 except ValidationError:
     raise ImproperlyConfigured("OBLIVIO_SOURCE_URL must be an HTTPS URL.") from None
-
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "safe": {"()": "config.log.SafeDjangoFormatter"},
-    },
-    "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "safe"},
-    },
-    "loggers": {
-        "django": {"handlers": ["console"], "level": "WARNING", "propagate": False},
-        "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
-    },
-}

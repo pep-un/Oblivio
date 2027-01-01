@@ -11,7 +11,7 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 - **Deliverables:** Settings, first migration, dependencies, local assets, startup documentation and tests.
 - **Acceptance:** Fresh database migrates; native runserver serves the foundation page and local assets on loopback; SQLite persists data across restarts; configuration rejects missing secrets; application source link is available; no future-release model is created.
 - **Verification:** Fresh installation, restart persistence, Django system checks and tests, dependency review, migration consistency.
-- **Status:** Implemented and verified; ready for review. Local runserver, static delivery, SQLite restart persistence, fresh migrations, dependency consistency and all 10 Django tests passed.
+- **Status:** Implemented and verified; ready for review. Local runserver, static delivery, SQLite restart persistence, fresh migrations, dependency consistency and all 9 Django tests passed.
 
 ### [ ] OB-02 — Authentication and account isolation
 
