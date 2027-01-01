@@ -2,7 +2,8 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.test.utils import CaptureQueriesContext
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -168,15 +169,22 @@ class MatchCreationTests(TestCase):
             self.profile.create_matches(url="https://example.org", attributes=[self.foreign_attribute])
         self.assert_empty()
 
+    def test_batch_creation_query_budget(self):
+        attributes = [self.profile.attributes.create(kind="alias", value=f"test-{n}") for n in range(25)]
+        for expected in [(25, 0), (0, 25)]:
+            with CaptureQueriesContext(connection) as queries:
+                result = self.profile.create_matches(url="https://batch.example/", attributes=attributes)
+            self.assertEqual(result, expected)
+            self.assertLess(len(queries), 15)
+
     def test_partial_write_rolls_back(self):
-        original = Match.objects.get_or_create
+        original = Match.objects.bulk_create
 
-        def fail_second(**kwargs):
-            if kwargs["attribute"].pk == self.ids[1]:
-                raise IntegrityError("synthetic failure")
-            return original(**kwargs)
+        def fail_after_first(matches):
+            original(matches[:1])
+            raise IntegrityError("synthetic failure")
 
-        with patch.object(Match.objects, "get_or_create", side_effect=fail_second):
+        with patch.object(Match.objects, "bulk_create", side_effect=fail_after_first):
             response = self.submit()
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "No changes were made.")

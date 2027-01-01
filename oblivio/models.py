@@ -50,14 +50,10 @@ class Profile(models.Model):
         canonical_url = Resource.canonicalize_url(url)
         self._lock()
         selected = self._checked_attributes(attributes)
-        resource, _ = self.resources.get_or_create(url=canonical_url)
-        created_count = 0
-        for attribute in selected.values():
-            _, created = Match.objects.get_or_create(
-                resource=resource, attribute=attribute, defaults={"notes": notes}
-            )
-            created_count += int(created)
-        return created_count, len(selected) - created_count
+        resource, created = self.resources.get_or_create(url=canonical_url)
+        existing = () if created else resource.matches.values_list("attribute_id", flat=True)
+        added = resource._add_matches(selected.keys() - set(existing), notes)
+        return added, len(selected) - added
 
 
 class ProfileAttributeQuerySet(models.QuerySet):
@@ -220,6 +216,11 @@ class Resource(models.Model):
         )
         return salted_hmac("oblivio.resource-edit", repr(state), algorithm="sha256").hexdigest()
 
+    def _add_matches(self, attribute_ids, notes=""):
+        return len(Match.objects.bulk_create([
+            Match(resource=self, attribute_id=pk, notes=notes) for pk in sorted(attribute_ids)
+        ]))
+
     @transaction.atomic
     def update_matches(
         self, *, url: str, attributes,
@@ -267,7 +268,7 @@ class Resource(models.Model):
             self.url = canonical_url
             self.save(update_fields=["url", "updated_at"])
 
-        updated_count = 0
+        changed = []
         for match in retained:
             row = rows[match.pk]
             requested_status = row["validation_status"]
@@ -281,15 +282,17 @@ class Resource(models.Model):
                 match.notes = row["notes"]
                 fields.add("notes")
             if fields:
-                match.save(update_fields=fields | {"updated_at"})
-                updated_count += 1
+                match.updated_at = timezone.now()
+                changed.append(match)
+
+        Match.objects.bulk_update(
+            changed, ["validation_status", "validation_at", "resolved_at", "notes", "updated_at"]
+        )
 
         if removed:
             self.matches.filter(pk__in=[match.pk for match in removed]).delete()
-        new_ids = attribute_ids - existing_ids
-        for attribute_id in sorted(new_ids):
-            self.matches.create(attribute_id=attribute_id)
-        return len(new_ids), len(removed), updated_count
+        added = self._add_matches(attribute_ids - existing_ids)
+        return added, len(removed), len(changed)
 
 
 class MatchQuerySet(models.QuerySet):

@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import UpdateView
 
-from oblivio.models import Match, MatchQuerySet, ProfileAttribute, Resource
+from oblivio.models import Match, ProfileAttribute, Resource
 
 from .helpers import create_owner, editor_payload
 
@@ -253,7 +253,7 @@ class ResourceEditTests(TestCase):
             url="https://new.example/", attributes=[self.phone.pk, self.alias.pk],
             confirm_removals="on", overrides={"matches-1-notes": "Changed"},
         )
-        with patch.object(MatchQuerySet, "create", side_effect=IntegrityError("synthetic")):
+        with patch.object(Match.objects, "bulk_create", side_effect=IntegrityError("synthetic")):
             response = self.client.post(self.url, data)
         self.assertContains(response, "No changes were made.")
         self.assert_original()
