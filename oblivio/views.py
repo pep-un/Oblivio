@@ -18,9 +18,16 @@ from .forms import (
     MatchCreateForm, MatchQuickValidationForm, MatchResolutionForm, MatchRevisionForm,
     ProfileAttributeForm, ResourceEditForm,
 )
-from .mixins import FormPageMixin
 from .models import Match, Profile, ProfileAttribute
 from .tables import MatchTable, ProfileAttributeTable
+
+
+class FormPageMixin:
+    """Supply presentation defaults to the shared form and confirmation widget."""
+
+    http_method_names = ["get", "post", "head", "options"]
+    template_name = "widgets/form.html"
+    submit_label = "Save"
 
 
 class FoundationView(LoginRequiredMixin, RedirectView):
@@ -232,7 +239,7 @@ class ResourceDetailView(ResourceQuerySetMixin, DetailView):
 
 
 class MatchWriteMixin(SuccessMessageMixin):
-    """Handle errors after the service transaction has rolled back."""
+    """Handle errors after the model transaction has rolled back."""
 
     http_method_names = ["get", "post", "head", "options"]
 
@@ -251,7 +258,12 @@ class MatchWriteMixin(SuccessMessageMixin):
         return self.form_invalid(form)
 
 
-class MatchResolutionView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, UpdateView):
+class MatchReviewMixin(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin):
+    def get_initial(self):
+        return super().get_initial() | {"revision": self.object.revision}
+
+
+class MatchResolutionView(MatchReviewMixin, UpdateView):
     template_name = "pages/match_resolution.html"
     form_class = MatchResolutionForm
     heading_compact = True
@@ -265,19 +277,19 @@ class MatchResolutionView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, Up
     def submit_label(self):
         return "Reopen" if self.object.is_resolved else "Mark removed"
 
+    def get_initial(self):
+        return super().get_initial() | {"action": "reopen" if self.object.is_resolved else "remove"}
+
     def save_matches(self, form):
         self.object.update_resolution(profile=self.profile, **form.cleaned_data)
         messages.success(self.request, "Match resolution updated.")
         return redirect(self.get_success_url())
 
 
-class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, DeleteView):
+class MatchDeleteView(MatchReviewMixin, DeleteView):
     form_class = MatchRevisionForm
     page_heading = submit_label = "Delete match"
     success_url = reverse_lazy("oblivio:match-list")
-
-    def get_initial(self):
-        return super().get_initial() | {"revision": self.object.revision}
 
     def confirmation_text(self):
         return (
@@ -289,7 +301,7 @@ class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, Delete
     def save_matches(self, form):
         self.object.delete_reviewed(profile=self.profile, **form.cleaned_data)
         messages.success(self.request, "Match deleted.")
-        return redirect(self.success_url)
+        return redirect(self.get_success_url())
 
 
 class MatchEditRedirectView(MatchQuerySetMixin, SingleObjectMixin, RedirectView):

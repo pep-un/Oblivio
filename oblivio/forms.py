@@ -143,7 +143,11 @@ class MatchQuickValidationForm(MatchRevisionForm):
     ))
 
 
-class MatchResolutionForm(MatchRevisionForm):
+class MatchResolutionForm(MatchRevisionForm, forms.ModelForm):
+    class Meta:
+        model = Match
+        fields = []
+
     action = forms.ChoiceField(
         choices=(("remove", "Mark removed"), ("reopen", "Reopen")),
         widget=forms.HiddenInput,
@@ -152,11 +156,3 @@ class MatchResolutionForm(MatchRevisionForm):
         label="Note", widget=forms.Textarea(attrs={"rows": 4}),
         help_text="A note is required and will be appended to the existing notes.",
     )
-
-    def __init__(self, *args, instance, **kwargs):
-        initial = {
-            "action": "reopen" if instance.is_resolved else "remove",
-            "revision": instance.revision,
-        }
-        initial.update(kwargs.pop("initial", {}))
-        super().__init__(*args, initial=initial, **kwargs)
