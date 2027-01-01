@@ -84,13 +84,13 @@ class ResourceEditForm(ResourceMatchForm, RevisionForm):
         super().__init__(*args, **kwargs)
         resource = self.instance
         matches = resource.matches.for_profile(resource.profile).order_by("pk")
-        existing = matches.snapshot()
+        existing = matches.values_list("attribute_id", named=True) if self.is_bound else matches.snapshot()
         linked = {m.attribute_id for m in existing}
         self.paginate_attributes(resource.profile, page, linked)
         self.fields["attributes"].required = linked <= self.visible
         self.match_count = len(linked)
-        self.initial["attributes"] = sorted(linked & self.visible)
-        self.initial["revision"] = resource.revision(existing, self.visible)
+        if not self.is_bound:
+            self.initial.update(attributes=sorted(linked & self.visible), revision=resource.revision(existing, self.visible))
         self.rows = MatchRows(
             self.data if self.is_bound else None, instance=resource, queryset=matches.filter(attribute_id__in=self.visible),
         )

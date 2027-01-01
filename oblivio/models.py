@@ -9,8 +9,8 @@ from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import models, transaction
-from django.db.models.functions import SHA256
 from django.db.backends.signals import connection_created
+from django.db.models.functions import SHA256
 from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
@@ -201,8 +201,8 @@ class Resource(TimestampedModel):
 
     def revision(self, matches, visible=()) -> str:
         """An opaque revision for rejecting stale multi-record edits."""
-        choices = ProfileAttribute.objects.filter(profile_id=self.profile_id, pk__in=visible).order_by("pk")
-        identities = list(choices.values_list("pk", "kind", "value", "active", "label"))
+        identities = list(ProfileAttribute.objects.filter(profile_id=self.profile_id, pk__in=visible)
+                          .order_by("pk").values_list("pk", "kind", "value", "active", "label")) if visible else []
         state = self.pk, self.url, self.updated_at, identities, matches
         return salted_hmac("oblivio.resource-edit", repr(state), algorithm="sha256").hexdigest()
 
