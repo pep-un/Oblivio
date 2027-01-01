@@ -60,7 +60,7 @@ class ProfileTests(TestCase):
         self.assertNotContains(response, 'name="display_name"')
         self.assertContains(response, reverse("oblivio:profile-edit"))
         self.assertContains(response, f"""
-            <a class="btn btn-outline-secondary"
+            <a class="btn btn-outline-secondary btn-sm"
                href="{reverse("oblivio:profile-edit")}" aria-label="Edit profile name" title="Edit name">
                 <span class="oblivio-icon icon-pencil" aria-hidden="true"></span>
             </a>
@@ -275,7 +275,7 @@ class AttributeTests(TestCase):
         self.assertContains(response, 'aria-label="Delete City"')
         self.assertNotContains(response, "Personal information")
         self.assertContains(response, 'class="btn-group btn-group-sm"', count=2)
-        self.assertNotContains(response, " btn-sm")
+        self.assertContains(response, " btn-sm", count=1)
         self.assertContains(response, 'class="btn btn-outline-primary oblivio-action"')
         self.assertContains(response, 'class="btn btn-outline-danger oblivio-action mt-2"')
         for icon in ("pencil", "trash", "plus"):
