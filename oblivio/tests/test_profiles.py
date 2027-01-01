@@ -59,6 +59,12 @@ class ProfileTests(TestCase):
         self.assertContains(response, '<h1 class="h3 mb-0 text-break">Profile My profile</h1>', html=True)
         self.assertNotContains(response, 'name="display_name"')
         self.assertContains(response, reverse("oblivio:profile-edit"))
+        self.assertContains(response, f"""
+            <a class="btn btn-outline-secondary btn-sm oblivio-icon-action"
+               href="{reverse("oblivio:profile-edit")}" aria-label="Edit profile name" title="Edit name">
+                <span class="oblivio-icon icon-pencil" aria-hidden="true"></span>
+            </a>
+        """, html=True)
         edit = self.client.get(reverse("oblivio:profile-edit"))
         self.assertContains(edit, 'name="display_name"')
         self.assertNotContains(edit, "<table")
@@ -272,6 +278,31 @@ class AttributeTests(TestCase):
         for icon in ("pencil", "trash", "plus"):
             self.assertContains(response, f'class="oblivio-icon icon-{icon}"')
         self.assertContains(response, "/static/oblivio.css")
+
+    def test_profile_table_orders_by_type_active_then_case_insensitive_value(self):
+        for kind, active, value in (
+            ("email", False, "alpha@example.invalid"),
+            ("email", True, "Zulu@example.invalid"),
+            ("email", True, "beta@example.invalid"),
+            ("city", False, "A City"),
+            ("city", True, "Z City"),
+            ("city", True, "another City"),
+            ("alias", False, "Alias value"),
+            ("address", True, "Address value"),
+        ):
+            ProfileAttribute.objects.create(
+                profile=self.profile, kind=kind, active=active, value=value,
+            )
+        response = self.client.get(reverse("oblivio:profile"))
+        expected = [
+            "Alias value", "another City", "Synthetic City", "Z City", "A City",
+            "beta@example.invalid", "Zulu@example.invalid", "alpha@example.invalid", "Address value",
+        ]
+        self.assertEqual([a.value for a in response.context["attributes"]], expected)
+        body = response.content.decode()
+        positions = [body.index(f'<td class="text-break">{value}</td>') for value in expected]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotContains(response, self.foreign.value)
 
     def test_attribute_forms_share_aligned_fields_and_button_order(self):
         for url in (reverse("oblivio:attribute-create"),

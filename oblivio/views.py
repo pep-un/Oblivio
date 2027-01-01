@@ -53,7 +53,16 @@ class ProfileView(LoginRequiredMixin, FormView):
         return kwargs
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(profile=self.profile, **kwargs)
+        attributes = sorted(
+            self.profile.attributes.all(),
+            key=lambda attribute: (
+                attribute.get_kind_display().casefold(),
+                not attribute.active,
+                attribute.value.casefold(),
+                attribute.pk,
+            ),
+        ) if self.profile else []
+        return super().get_context_data(profile=self.profile, attributes=attributes, **kwargs)
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
