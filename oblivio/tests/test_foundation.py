@@ -11,6 +11,9 @@ from django.contrib.staticfiles import finders
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
+
+from oblivio.models import Match, Profile, ProfileAttribute, Resource
 
 class ModelTests(TestCase):
     def test_only_models_in_current_backlog_scope_exist(self):
@@ -65,6 +68,42 @@ class FoundationViewTests(TestCase):
                 self.assertContains(response, '<article class="w-100')
                 self.assertNotContains(response, 'max-width: 72rem')
                 self.assertNotContains(response, 'max-width: 42rem')
+
+    def test_navigation_is_only_rendered_for_authenticated_users(self):
+        login = self.client.get(reverse("login"))
+        self.assertNotContains(login, 'aria-label="Main navigation"')
+        self.assertNotContains(login, 'class="nav-link disabled"')
+
+    def test_navigation_highlights_current_section_and_keeps_cases_disabled(self):
+        self.client.force_login(self.user)
+        profile = Profile.objects.create(owner=self.user, display_name="Navigation test")
+        attribute = ProfileAttribute.objects.create(profile=profile, kind="alias", value="Synthetic")
+        resource = Resource.objects.create(profile=profile, url="https://nav.example/")
+        match = Match.objects.create(
+            resource=resource, attribute=attribute,
+            validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE, validation_at=timezone.now(),
+        )
+        profile_url = reverse("oblivio:profile")
+        matches_url = reverse("oblivio:match-list")
+        for section, routes in (
+            ("profile", [("profile", []), ("profile-edit", []), ("profile-delete", []),
+                         ("attribute-create", []), ("attribute-edit", [attribute.pk]),
+                         ("attribute-delete", [attribute.pk])]),
+            ("matches", [("match-list", []), ("match-create", []), ("match-detail", [match.pk]),
+                         ("resource-edit", [resource.pk]), ("match-resolution", [match.pk]),
+                         ("match-delete", [match.pk])]),
+        ):
+            for name, args in routes:
+                with self.subTest(route=name):
+                    response = self.client.get(reverse(f"oblivio:{name}", args=args))
+                    self.assertEqual(response.status_code, 200)
+                    for label, url in (("Profile", profile_url), ("Matches", matches_url)):
+                        active = label.lower() == section
+                        attrs = 'class="nav-link active" aria-current="true"' if active else 'class="nav-link"'
+                        self.assertContains(response, f'<a href="{url}" {attrs}>{label}</a>', html=True)
+                    self.assertContains(response, 'aria-current="true"', count=1)
+                    self.assertContains(response, '<button type="button" class="nav-link disabled" disabled title="Available in release 0.2">Cases</button>', html=True)
+        self.assertEqual(self.client.get("/cases/").status_code, 404)
 
     def test_action_styles_preserve_button_sizes(self):
         css_path = finders.find("oblivio.css")

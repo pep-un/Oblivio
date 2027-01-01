@@ -151,3 +151,53 @@ def update_resource_matches(
     for attribute_id in sorted(new_ids):
         Match.objects.create(resource=resource, attribute_id=attribute_id)
     return len(new_ids), len(removed), updated_count
+
+
+def _lock_review_match(*, profile: Profile, match_id: int, revision: str) -> Match:
+    """Recheck the current profile, selected match and displayed revision within a transaction."""
+    if not Profile.objects.select_for_update().filter(
+        pk=profile.pk, owner_id=profile.owner_id
+    ).exists():
+        raise ValidationError("The current profile is no longer available.")
+    try:
+        match = Match.objects.select_for_update().select_related("resource", "attribute").get(
+            pk=match_id, resource__profile=profile, attribute__profile=profile
+        )
+    except Match.DoesNotExist:
+        raise ValidationError("The match is no longer available.") from None
+    if not revision.isascii() or not compare_digest(
+        resource_revision(match.resource, [match]), revision
+    ):
+        raise ValidationError("This match has changed. Reload the page before continuing.")
+    return match
+
+
+@transaction.atomic
+def update_match_resolution(*, profile: Profile, match_id: int, revision: str, action: str, note: str):
+    """Mark a confirmed positive match removed or reopen it, with a required note."""
+    match = _lock_review_match(profile=profile, match_id=match_id, revision=revision)
+    if match.validation_status != Match.ValidationStatus.CONFIRMED_POSITIVE:
+        raise ValidationError("Only confirmed positive matches may be marked removed or reopened.")
+    note = note.strip()
+    if not note:
+        raise ValidationError("Enter a note for this action.")
+    now = timezone.now()
+    if action == "remove" and not match.is_resolved:
+        match.resolved_at = now
+        label = "Marked removed"
+    elif action == "reopen" and match.is_resolved:
+        match.resolved_at = None
+        label = "Reopened"
+    else:
+        raise ValidationError("This resolution action is not available for the current match state.")
+
+    entry = f"{label} ({now.isoformat(timespec='seconds')}): {note}"
+    match.notes = f"{match.notes}\n\n{entry}" if match.notes else entry
+    match.save(update_fields=["resolved_at", "notes", "updated_at"])
+
+
+@transaction.atomic
+def delete_match(*, profile: Profile, match_id: int, revision: str):
+    """Delete only the explicitly confirmed match, not its shared resource or attribute."""
+    match = _lock_review_match(profile=profile, match_id=match_id, revision=revision)
+    match.delete()

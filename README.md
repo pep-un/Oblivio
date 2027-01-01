@@ -29,7 +29,8 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 
 The project currently provides authentication, profile management, manual match creation,
 a paginated match inventory, individual details and shared resource editing.
-Filtering, manual resolution/reopening and dedicated deletion actions are deferred to OB-05. Python 3.12+ is required.
+The inventory supports URL, site, type, validation and removal filters, manual resolution/reopening
+and confirmed match deletion. Case management remains a later release. Python 3.12+ is required.
 
 ```sh
 python3.12 -m venv .venv
@@ -51,7 +52,8 @@ forms and filters are rendered server-side without JavaScript.
 
 After updating from OB-03, run `python manage.py migrate` to create the Resource
 and Match tables. The migration is additive. The home page redirects to the match
-list at `/matches/`. Choose **Add matches**,
+list at `/matches/`. The authenticated header includes Profile and Matches navigation
+and a disabled Cases button until release 0.2. Choose **Add matches**,
 enter an HTTP(S) URL and select one or more active attributes; optionally add notes.
 The application records the URL without contacting the website and skips existing matches.
 After submission it returns to the list; raw attribute values and notes are not shown there.
@@ -62,6 +64,14 @@ Save applies all changes atomically. Confirm before deleting unchecked matches; 
 checked attributes create discovered matches with empty notes. Changing the URL
 clears prior removal dates and resets unchanged validation to discovered. URL conflicts
 and stale edits are rejected rather than silently merging or overwriting records.
+
+Use **Filters** in the inventory to combine URL, site, type, validation and removal state.
+URL and site accept case-insensitive, literal partial text; Site searches the hostname
+only, excluding the port, path and query.
+For confirmed positive matches, use **Mark removed** or **Reopen** from the list
+or details and enter a note. The note is appended to existing notes with a UTC
+action timestamp. A negative match is not a removed match. Delete a match only
+after confirmation; its resource, profile attribute and sibling matches remain.
 
 To run the checks from the repository root:
 

@@ -1,6 +1,8 @@
+import re
+
 import django_filters
 
-from .models import ProfileAttribute
+from .models import Match, ProfileAttribute
 
 
 class ProfileAttributeFilter(django_filters.FilterSet):
@@ -18,3 +20,46 @@ class ProfileAttributeFilter(django_filters.FilterSet):
     class Meta:
         model = ProfileAttribute
         fields = ("kind", "active")
+
+
+class MatchFilter(django_filters.FilterSet):
+    url = django_filters.CharFilter(
+        field_name="resource__url", lookup_expr="icontains", label="URL", max_length=2048,
+    )
+    site = django_filters.CharFilter(label="Site", method="filter_site", max_length=255)
+    kind = django_filters.ChoiceFilter(
+        field_name="attribute__kind", label="Type",
+        choices=ProfileAttribute.Kind.choices, empty_label="All types",
+    )
+    validation_status = django_filters.ChoiceFilter(
+        label="Validation", choices=Match.ValidationStatus.choices,
+        empty_label="All validations",
+    )
+    removal = django_filters.ChoiceFilter(
+        label="Removal", method="filter_removal", empty_label="All removal states",
+        choices=(("removed", "Removed"), ("not_removed", "Not removed"),
+                 ("not_applicable", "Not applicable")),
+    )
+
+    class Meta:
+        model = Match
+        fields = ("url", "site", "kind", "validation_status", "removal")
+
+    def filter_site(self, queryset, name, value):
+        # Resource.hostname is derived from the canonical URL, not a database field.
+        # Match only the hostname, excluding ports, paths, queries and fragments.
+        if re.search(r"[/\?#@\[\]\s]", value):
+            return queryset.none()
+        literal = re.escape(value)
+        hostname = rf"[^:/?#@\[\]]*{literal}[^:/?#@\[\]]*"
+        ipv6 = rf"\[[0-9a-f:.]*{literal}[0-9a-f:.]*\]"
+        host = ipv6 if ":" in value else rf"(?:{hostname}|{ipv6})"
+        return queryset.filter(resource__url__iregex=rf"^https?://{host}(?::[0-9]+)?(?:[/?#]|$)")
+
+    def filter_removal(self, queryset, name, value):
+        positive = Match.ValidationStatus.CONFIRMED_POSITIVE
+        if value == "removed":
+            return queryset.filter(validation_status=positive, resolved_at__isnull=False)
+        if value == "not_removed":
+            return queryset.filter(validation_status=positive, resolved_at__isnull=True)
+        return queryset.exclude(validation_status=positive)

@@ -97,7 +97,7 @@ class MatchCreationTests(TestCase):
             page = self.client.get(reverse("oblivio:match-list"))
             self.assertContains(page, "Matches created: 3. Already existing: 0.")
             self.assertContains(page, "https://example.org/", count=3)
-            self.assertContains(page, "Discovered", count=3)
+            self.assertContains(page, ">Discovered</td>", count=3)
             resource = Resource.objects.get()
             self.assertEqual(resource.profile, self.profile)
             self.assertEqual(resource.url, "https://example.org/")

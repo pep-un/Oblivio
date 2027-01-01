@@ -113,3 +113,26 @@ class BulkValidationForm(forms.Form):
         help_text="Overrides individual validation for selected retained rows when you save.",
     )
     all_matches = forms.BooleanField(required=False, label="Apply to all retained matches")
+
+
+class MatchRevisionForm(forms.Form):
+    revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
+
+
+class MatchResolutionForm(MatchRevisionForm):
+    action = forms.ChoiceField(
+        choices=(("remove", "Mark removed"), ("reopen", "Reopen")),
+        widget=forms.HiddenInput,
+    )
+    note = forms.CharField(
+        label="Note", widget=forms.Textarea(attrs={"rows": 4}),
+        help_text="A note is required and will be appended to the existing notes.",
+    )
+
+    def __init__(self, *args, instance, **kwargs):
+        initial = {
+            "action": "reopen" if instance.is_resolved else "remove",
+            "revision": resource_revision(instance.resource, [instance]),
+        }
+        initial.update(kwargs.pop("initial", {}))
+        super().__init__(*args, initial=initial, **kwargs)
