@@ -4,13 +4,13 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, OperationalError, transaction
 from django.http import Http404, HttpResponseNotAllowed
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.functional import cached_property
-from django.views.generic import CreateView, DeleteView, FormView, RedirectView, UpdateView
+from django.views.generic import CreateView, DeleteView, DetailView, FormView, RedirectView, UpdateView
 from django_tables2 import SingleTableView
 
 from .filters import ProfileAttributeFilter
-from .forms import MatchCreateForm, ProfileAttributeForm, ProfileForm
+from .forms import MatchCreateForm, MatchNoteForm, ProfileAttributeForm, ProfileForm
 from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
 from .models import Match, Profile, ProfileAttribute
 from .services import create_matches
@@ -189,11 +189,9 @@ class ProfileAttributeDeleteView(ProfileAttributeObjectMixin, FormPageMixin, Del
         )
 
 
-class MatchListView(OwnerScopedQuerySetMixin, SingleTableView):
+class MatchQuerySetMixin(OwnerScopedQuerySetMixin):
     model = Match
     owner_lookup = "resource__profile__owner_id"
-    template_name = "main.html"
-    table_class = MatchTable
 
     @cached_property
     def profile(self):
@@ -205,7 +203,15 @@ class MatchListView(OwnerScopedQuerySetMixin, SingleTableView):
             return queryset.none()
         return queryset.filter(
             resource__profile=self.profile, attribute__profile=self.profile
-        ).select_related("resource", "attribute").order_by("-created_at", "-pk")
+        ).select_related("resource", "attribute")
+
+
+class MatchListView(MatchQuerySetMixin, SingleTableView):
+    template_name = "main.html"
+    table_class = MatchTable
+
+    def get_queryset(self):
+        return super().get_queryset().order_by("-created_at", "-pk")
 
     def get_table(self, **kwargs):
         # Keep the page size fixed; django-tables2's default RequestConfig also
@@ -225,6 +231,42 @@ class MatchListView(OwnerScopedQuerySetMixin, SingleTableView):
             source_url=settings.OBLIVIO_SOURCE_URL,
             **kwargs,
         )
+
+
+class MatchDetailView(MatchQuerySetMixin, DetailView):
+    template_name = "main.html"
+    context_object_name = "match"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            content_template="pages/match_detail.html",
+            page_title="Match details",
+            page_compact=True,
+            **kwargs,
+        )
+
+
+class MatchUpdateView(MatchQuerySetMixin, FormPageMixin, UpdateView):
+    http_method_names = ["get", "post", "head", "options"]
+    form_class = MatchNoteForm
+    page_heading = "Edit match"
+    heading_compact = True
+
+    @property
+    def cancel_url(self):
+        return self.get_success_url()
+
+    def get_success_url(self):
+        return reverse("oblivio:match-detail", args=[self.object.pk])
+
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(self.request, "Match notes saved.")
+        return response
 
 
 class MatchCreateView(LoginRequiredMixin, FormPageMixin, FormView):

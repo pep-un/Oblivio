@@ -166,6 +166,13 @@ class Match(models.Model):
     def is_resolved(self):
         return self.resolved_at is not None
 
+    def get_removal_display(self):
+        if self.is_resolved:
+            return "Removed"
+        if self.validation_status == self.ValidationStatus.CONFIRMED_POSITIVE:
+            return "Not removed"
+        return "Not applicable"
+
     def clean(self):
         super().clean()
         if (

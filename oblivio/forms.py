@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import Profile, ProfileAttribute
+from .models import Match, Profile, ProfileAttribute
 from .resource_urls import canonicalize_url
 
 
@@ -48,3 +48,36 @@ class MatchCreateForm(forms.Form):
             ProfileAttribute.objects.active_for_profile(profile).order_by("kind", "value", "pk")
             if profile is not None else ProfileAttribute.objects.none()
         )
+
+
+class MatchNoteForm(forms.ModelForm):
+    resource_url = forms.CharField(label="URL", disabled=True, required=False)
+    personal_data = forms.CharField(
+        label="Personal data", disabled=True, required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    class Meta:
+        model = Match
+        fields = ["resource_url", "personal_data", "notes"]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
+        labels = {"notes": "Notes (optional)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            attribute = self.instance.attribute
+            personal_data = f"{attribute.get_kind_display()}: {attribute.value}"
+            if attribute.label:
+                personal_data += f" ({attribute.label})"
+            self.initial.update(
+                resource_url=self.instance.resource.url,
+                personal_data=personal_data,
+            )
+
+    def save(self, commit=True):
+        match = super().save(commit=False)
+        if commit:
+            # Do not rewrite other fields when all the user edited was a note.
+            match.save(update_fields=["notes", "updated_at"])
+        return match

@@ -3,7 +3,9 @@ from django.urls import path
 from .views import (
     FoundationView,
     MatchCreateView,
+    MatchDetailView,
     MatchListView,
+    MatchUpdateView,
     ProfileAttributeCreateView,
     ProfileAttributeDeleteView,
     ProfileAttributeUpdateView,
@@ -18,6 +20,8 @@ urlpatterns = [
     path("", FoundationView.as_view(), name="foundation"),
     path("matches/", MatchListView.as_view(), name="match-list"),
     path("matches/new/", MatchCreateView.as_view(), name="match-create"),
+    path("matches/<int:pk>/", MatchDetailView.as_view(), name="match-detail"),
+    path("matches/<int:pk>/edit/", MatchUpdateView.as_view(), name="match-edit"),
     path("profile/", ProfileView.as_view(), name="profile"),
     path("profile/edit/", ProfileUpdateView.as_view(), name="profile-edit"),
     path("profile/delete/", ProfileDeleteView.as_view(), name="profile-delete"),

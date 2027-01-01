@@ -1,0 +1,25 @@
+<h1 class="h3 mb-4">Match details</h1>
+<dl class="row mb-0">
+  <dt class="col-sm-4">URL</dt>
+  <dd class="col-sm-8 text-break">{{ match.resource.url }}</dd>
+  <dt class="col-sm-4">Site</dt>
+  <dd class="col-sm-8 text-break">{{ match.resource.hostname }}</dd>
+  <dt class="col-sm-4">Type</dt>
+  <dd class="col-sm-8">{{ match.attribute.get_kind_display }}</dd>
+  <dt class="col-sm-4">Value</dt>
+  <dd class="col-sm-8 text-break">{{ match.attribute.value }}</dd>
+  {% if match.attribute.label %}
+    <dt class="col-sm-4">Label</dt>
+    <dd class="col-sm-8 text-break">{{ match.attribute.label }}</dd>
+  {% endif %}
+  <dt class="col-sm-4">Validation</dt>
+  <dd class="col-sm-8">{{ match.get_validation_status_display }}{% if match.validation_at %} ({{ match.validation_at }}){% endif %}</dd>
+  <dt class="col-sm-4">Removal</dt>
+  <dd class="col-sm-8">{{ match.get_removal_display }}{% if match.resolved_at %} ({{ match.resolved_at }}){% endif %}</dd>
+  <dt class="col-sm-4">Notes</dt>
+  <dd class="col-sm-8 text-break">{% if match.notes %}{{ match.notes|linebreaksbr }}{% else %}—{% endif %}</dd>
+</dl>
+<div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+  <a class="btn btn-outline-secondary oblivio-action" href="{% url 'oblivio:match-list' %}">Back to matches</a>
+  <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:match-edit' match.pk %}"><span class="bi bi-pencil" aria-hidden="true"></span> Edit match</a>
+</div>
