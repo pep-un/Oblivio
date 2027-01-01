@@ -12,7 +12,7 @@
 <body class="bg-body-tertiary">
   {% if user.is_authenticated %}
     <header class="bg-body border-bottom">
-      <nav class="container d-flex flex-wrap align-items-center gap-3 py-3" aria-label="Main navigation">
+      <nav class="container-fluid col-12 col-lg-10 mx-auto d-flex flex-wrap align-items-center gap-3 py-3" aria-label="Main navigation">
         <a class="navbar-brand fw-semibold me-auto" href="{% url 'oblivio:match-list' %}">Oblivio</a>
         <details class="position-relative ms-auto">
           <summary class="d-flex align-items-center gap-2 rounded focus-ring" style="cursor: pointer">
@@ -34,8 +34,8 @@
       </nav>
     </header>
   {% endif %}
-  <main class="container {% if page_compact %}py-4{% else %}py-5{% endif %}">
-    <article class="mx-auto{% if not page_wide %} bg-body border rounded-3 p-4 p-md-5{% endif %}" style="max-width: {% if page_wide %}72rem{% else %}42rem{% endif %}">
+  <main class="container-fluid col-12 col-lg-10 mx-auto {% if page_compact %}py-4{% else %}py-5{% endif %}">
+    <article class="w-100{% if not page_wide %} bg-body border rounded-3 p-4 p-md-5{% endif %}">
       {% if messages %}{% for message in messages %}<div class="alert alert-success" role="status">{{ message }}</div>{% endfor %}{% endif %}
       {% include content_template %}
       {% if source_url %}

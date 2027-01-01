@@ -51,6 +51,21 @@ class FoundationViewTests(TestCase):
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertIsNotNone(finders.find("vendor/bootstrap/bootstrap.min.css"))
 
+    def test_main_and_navigation_use_fluid_ten_column_layout(self):
+        login = self.client.get(reverse("login"))
+        self.assertContains(login, '<main class="container-fluid col-12 col-lg-10 mx-auto py-5">')
+        self.assertContains(login, '<article class="w-100 bg-body border rounded-3 p-4 p-md-5">')
+        self.assertNotContains(login, 'max-width: 42rem')
+        self.client.force_login(self.user)
+        for route in ("oblivio:match-list", "oblivio:profile", "oblivio:match-create"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertContains(response, '<main class="container-fluid col-12 col-lg-10 mx-auto ')
+                self.assertContains(response, '<nav class="container-fluid col-12 col-lg-10 mx-auto ')
+                self.assertContains(response, '<article class="w-100')
+                self.assertNotContains(response, 'max-width: 72rem')
+                self.assertNotContains(response, 'max-width: 42rem')
+
     def test_action_styles_preserve_button_sizes(self):
         css_path = finders.find("oblivio.css")
         self.assertIsNotNone(css_path)
