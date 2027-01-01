@@ -26,7 +26,7 @@ INSTALLED_APPS = [
     "django_bootstrap5",
     "django_filters",
     "django_tables2",
-    "oblivio.apps.OblivioConfig",
+    "oblivio",
 ]
 # Keep Bootstrap assets local; use the extensions only for server-side rendering.
 BOOTSTRAP5 = {

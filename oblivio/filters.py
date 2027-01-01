@@ -1,25 +1,19 @@
 import re
 
-import django_filters
+from django_filters import CharFilter, ChoiceFilter, FilterSet, TypedChoiceFilter
 
 from .models import Match, ProfileAttribute
 
 
-class InventoryFilter(django_filters.FilterSet):
+class InventoryFilter(FilterSet):
     @property
     def has_filters(self):
         return self.is_bound and (not self.is_valid() or self.form.has_changed())
 
 
 class ProfileAttributeFilter(InventoryFilter):
-    @property
-    def qs(self):
-        if self.is_bound and not self.is_valid():
-            return self.queryset.none()
-        return super().qs
-
-    kind = django_filters.ChoiceFilter(label="Type", choices=ProfileAttribute.Kind.choices, empty_label="All types")
-    active = django_filters.TypedChoiceFilter(
+    kind = ChoiceFilter(label="Type", choices=ProfileAttribute.Kind.choices, empty_label="All types")
+    active = TypedChoiceFilter(
         label="Status",
         choices=(("", "All statuses"), ("true", "Active"), ("false", "Inactive")),
         coerce=lambda value: value == "true",
@@ -27,19 +21,13 @@ class ProfileAttributeFilter(InventoryFilter):
 
 
 class MatchFilter(InventoryFilter):
-    url = django_filters.CharFilter(
-        field_name="resource__url", lookup_expr="icontains", label="URL", max_length=2048,
-    )
-    site = django_filters.CharFilter(label="Site", method="filter_site", max_length=255)
-    kind = django_filters.ChoiceFilter(
-        field_name="attribute__kind", label="Type",
-        choices=ProfileAttribute.Kind.choices, empty_label="All types",
-    )
-    validation_status = django_filters.ChoiceFilter(
-        label="Validation", choices=Match.ValidationStatus.choices,
-        empty_label="All validations",
-    )
-    removal = django_filters.ChoiceFilter(
+    url = CharFilter(field_name="resource__url", lookup_expr="icontains", label="URL", max_length=2048)
+    site = CharFilter(label="Site", method="filter_site", max_length=255)
+    kind = ChoiceFilter(field_name="attribute__kind", label="Type", choices=ProfileAttribute.Kind.choices,
+                        empty_label="All types")
+    validation_status = ChoiceFilter(label="Validation", choices=Match.ValidationStatus.choices,
+                                     empty_label="All validations")
+    removal = ChoiceFilter(
         label="Removal", method="filter_removal", empty_label="All removal states",
         choices=(("removed", "Removed"), ("not_removed", "Not removed"),
                  ("not_applicable", "Not applicable")),
@@ -58,8 +46,6 @@ class MatchFilter(InventoryFilter):
 
     def filter_removal(self, queryset, name, value):
         positive = Match.ValidationStatus.CONFIRMED_POSITIVE
-        if value == "removed":
-            return queryset.filter(validation_status=positive, resolved_at__isnull=False)
-        if value == "not_removed":
-            return queryset.filter(validation_status=positive, resolved_at__isnull=True)
-        return queryset.exclude(validation_status=positive)
+        if value == "not_applicable":
+            return queryset.exclude(validation_status=positive)
+        return queryset.filter(validation_status=positive, resolved_at__isnull=value == "not_removed")

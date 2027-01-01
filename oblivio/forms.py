@@ -4,23 +4,16 @@ from django.core.paginator import Paginator
 from .models import Match, ProfileAttribute, Resource
 
 
-class ProfileAttributeForm(forms.ModelForm):
-    contextual_help_fields = ("label",)
-
-    class Meta:
-        model = ProfileAttribute
-        fields = ["kind", "value", "label", "active"]
-        labels = {"label": "Label (optional)"}
+ProfileAttributeForm = forms.modelform_factory(
+    ProfileAttribute, fields=["kind", "value", "label", "active"], labels={"label": "Label (optional)"},
+)
 
 
 class MatchAttributeChoiceField(forms.ModelMultipleChoiceField):
     def label_from_instance(self, obj):
-        label = f"{obj.get_kind_display()}: {obj.value}"
-        if obj.label:
-            label += f" ({obj.label})"
-        if not obj.active:
-            label += " — Inactive"
-        return label
+        label = f" ({obj.label})" if obj.label else ""
+        inactive = "" if obj.active else " — Inactive"
+        return f"{obj}: {obj.value}{label}{inactive}"
 
 
 class ResourceMatchForm(forms.ModelForm):
@@ -36,37 +29,31 @@ class ResourceMatchForm(forms.ModelForm):
 
 
 class MatchCreateForm(ResourceMatchForm):
-    notes = forms.CharField(
-        required=False, widget=forms.Textarea(attrs={"rows": 3}), label="Notes (optional)"
-    )
+    notes = forms.CharField(required=False, widget=forms.Textarea({"rows": 3}), label="Notes (optional)")
     field_order = ["url", "notes", "attributes"]
 
     def __init__(self, *args, profile, **kwargs):
         super().__init__(*args, **kwargs)
-        if profile:
-            choices = ProfileAttribute.objects.selectable(profile)
-            self.fields["attributes"].queryset = choices.order_by("kind", "value", "pk")
+        self.fields["attributes"].queryset = ProfileAttribute.objects.selectable(profile)
 
 
-class MatchRevisionForm(forms.Form):
+class MatchRevisionForm(forms.ModelForm):
+    class Meta:
+        model = Match
+        fields = []
+
     revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
 
 
 class MatchRowForm(forms.ModelForm):
     bulk_selected = forms.BooleanField(required=False, label="Select for bulk validation")
-    notes = forms.CharField(required=False, strip=False, widget=forms.Textarea(attrs={"rows": 2}))
-
-    class Meta:
-        model = Match
-        fields = ["validation_status", "notes"]
-        labels = {"validation_status": "Validation"}
+    notes = forms.CharField(required=False, strip=False, widget=forms.Textarea({"rows": 2}))
 
 
 class MatchRowSet(forms.BaseInlineFormSet):
     def __init__(self, *args, page_matches, **kwargs):
         self.page_matches = page_matches
         super().__init__(*args, **kwargs)
-        self.max_num = self.absolute_max = len(page_matches)
 
     def get_queryset(self):
         # Reuse the ordered, profile-scoped instances loaded for the revision.
@@ -91,7 +78,8 @@ class MatchRowSet(forms.BaseInlineFormSet):
 
 MatchRows = forms.inlineformset_factory(
     Resource, Match, form=MatchRowForm, formset=MatchRowSet, extra=0,
-    can_delete=False, edit_only=True, validate_max=True,
+    fields=["validation_status", "notes"], labels={"validation_status": "Validation"},
+    can_delete=False, edit_only=True, validate_max=True, max_num=100, absolute_max=100,
 )
 
 
@@ -109,13 +97,10 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
     def __init__(self, *args, page=1, **kwargs):
         super().__init__(*args, **kwargs)
         resource = self.instance
-        matches = resource.matches.for_profile(resource.profile).select_related(
-            "attribute", "resource"
-        ).order_by("pk")
-        self.existing = list(matches)
+        self.existing = list(resource.matches.for_profile(resource.profile).order_by("pk"))
         linked = {m.attribute_id for m in self.existing}
-        choices = ProfileAttribute.objects.selectable(resource.profile, linked).order_by("kind", "value", "pk")
-        self.page = Paginator(choices.values_list("pk", flat=True), 100).get_page(page)
+        choices = ProfileAttribute.objects.selectable(resource.profile, linked)
+        self.page = Paginator(choices.values_list("pk", flat=True), MatchRows.max_num).get_page(page)
         self.visible = set(self.page)
         self.fields["attributes"].queryset = choices.filter(pk__in=self.visible)
         self.fields["attributes"].required = linked <= self.visible
@@ -133,20 +118,9 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         )
 
     def clean(self):
-        data = super().clean()
+        super().clean()
         if not self.rows.is_valid():
             raise forms.ValidationError("Check the match rows and reload if the selection changed.")
-        return data
-
-    def save(self, commit=True):
-        resource = super().save(commit=False)
-        if not commit:
-            return resource
-        # Apply the inline edits, association changes and bulk decisions atomically.
-        resource.edit_counts = resource.update_matches(
-            visible=self.visible, rows={r["id"]: r for r in self.rows.cleaned_data}, **self.cleaned_data,
-        )
-        return resource
 
 
 class MatchQuickValidationForm(MatchRevisionForm):
@@ -155,16 +129,9 @@ class MatchQuickValidationForm(MatchRevisionForm):
     ])
 
 
-class MatchResolutionForm(MatchRevisionForm, forms.ModelForm):
-    class Meta:
-        model = Match
-        fields = []
-
-    action = forms.ChoiceField(
-        choices=(("remove", "Mark removed"), ("reopen", "Reopen")),
-        widget=forms.HiddenInput,
-    )
+class MatchResolutionForm(MatchRevisionForm):
+    action = forms.ChoiceField(choices=[("remove", "Mark removed"), ("reopen", "Reopen")], widget=forms.HiddenInput)
     note = forms.CharField(
-        label="Note", widget=forms.Textarea(attrs={"rows": 4}),
+        widget=forms.Textarea({"rows": 4}),
         help_text="A note is required and will be appended to the existing notes.",
     )

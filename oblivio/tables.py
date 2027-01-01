@@ -1,19 +1,15 @@
 import django_tables2 as tables
 from django.core.paginator import Paginator
 
-from .models import Match, ProfileAttribute
-
-
+BREAK = {"td": {"class": "text-break"}}
 ACTION_ATTRS = {"th": {"class": "text-end"}, "td": {"class": "text-end text-nowrap"}}
 
 
 class ProfileAttributeTable(tables.Table):
     row_header = "kind"
-    kind = tables.TemplateColumn(
-        template_name="widgets/attribute_kind.html", verbose_name="Type",
-        attrs={"td": {"class": "fw-normal"}},
-    )
-    value = tables.Column(attrs={"td": {"class": "text-break"}})
+    kind = tables.TemplateColumn(template_name="widgets/attribute_kind.html", verbose_name="Type",
+                                 attrs={"td": {"class": "fw-normal"}})
+    value = tables.Column(attrs=BREAK)
     active = tables.TemplateColumn(
         verbose_name="Status",
         template_code='{% if record.active %}Active{% else %}<span class="text-secondary">Inactive</span>{% endif %}',
@@ -21,8 +17,6 @@ class ProfileAttributeTable(tables.Table):
     actions = tables.TemplateColumn(template_name="widgets/attribute_actions.html", attrs=ACTION_ATTRS)
 
     class Meta:
-        model = ProfileAttribute
-        fields = ("kind", "value", "active", "actions")
         orderable = False
         empty_text = "No attributes yet."
 
@@ -33,31 +27,18 @@ class MatchTable(tables.Table):
         return super().paginate(paginator_class, 25, *args, **kwargs)
 
     row_header = "url"
-    url = tables.Column(
-        accessor="resource__url", verbose_name="URL",
-        attrs={"td": {"class": "fw-normal text-break"}},
-    )
-    hostname = tables.Column(
-        accessor="resource__hostname", verbose_name="Site",
-        attrs={"td": {"class": "text-break"}},
-    )
-    attribute_type = tables.Column(
-        accessor="attribute__get_kind_display", verbose_name="Type",
-        attrs={"cell": {"class": "match-col-type text-nowrap"}},
-    )
+    url = tables.Column("URL", accessor="resource__url", attrs={"td": {"class": "fw-normal text-break"}})
+    hostname = tables.Column("Site", accessor="resource__hostname", attrs=BREAK)
+    attribute_type = tables.Column("Type", accessor="attribute__get_kind_display",
+                                   attrs={"cell": {"class": "match-col-type text-nowrap"}})
     validation_status = tables.TemplateColumn(
-        template_name="widgets/match_validation.html",
-        verbose_name="Validation",
+        template_name="widgets/match_validation.html", verbose_name="Validation",
         attrs={"cell": {"class": "match-col-validation text-nowrap"}},
     )
-    removal = tables.Column(
-        accessor="get_removal_display", verbose_name="Removal",
-        attrs={"cell": {"class": "match-col-removal text-nowrap"}},
-    )
+    removal = tables.Column("Removal", accessor="get_removal_display",
+                            attrs={"cell": {"class": "match-col-removal text-nowrap"}})
     actions = tables.TemplateColumn(template_name="widgets/inventory_actions.html", attrs=ACTION_ATTRS)
 
     class Meta:
-        model = Match
-        fields = ("url", "hostname", "attribute_type", "validation_status", "removal", "actions")
         orderable = False
         empty_text = "No matches yet."

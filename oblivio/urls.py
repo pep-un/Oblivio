@@ -1,12 +1,11 @@
 from django.urls import path
 
 from . import views
-from .views import FoundationView
 
 app_name = "oblivio"
 
 urlpatterns = [
-    path("", FoundationView.as_view(), name="foundation"),
+    path("", views.FoundationView.as_view(), name="foundation"),
     path("matches/", views.MatchListView.as_view(), name="match-list"),
     path("matches/new/", views.MatchCreateView.as_view(), name="match-create"),
     path("matches/<int:pk>/", views.ResourceDetailView.as_view(by_match=True), name="match-detail"),
@@ -19,7 +18,7 @@ urlpatterns = [
     path("profile/", views.ProfileView.as_view(), name="profile"),
     path("profile/edit/", views.ProfileUpdateView.as_view(), name="profile-edit"),
     path("profile/delete/", views.ProfileDeleteView.as_view(), name="profile-delete"),
-    path("profile/attributes/new/", views.ProfileAttributeCreateView.as_view(), name="attribute-create"),
-    path("profile/attributes/<int:pk>/edit/", views.ProfileAttributeUpdateView.as_view(), name="attribute-edit"),
-    path("profile/attributes/<int:pk>/delete/", views.ProfileAttributeDeleteView.as_view(), name="attribute-delete"),
+    path("profile/attributes/new/", views.AttributeView.as_view(page_heading="Add attribute"), name="attribute-create"),
+    path("profile/attributes/<int:pk>/edit/", views.AttributeView.as_view(), name="attribute-edit"),
+    path("profile/attributes/<int:pk>/delete/", views.ProfileDeleteView.as_view(delete_label="Delete attribute"), name="attribute-delete"),
 ]

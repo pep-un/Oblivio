@@ -17,11 +17,23 @@ class User(AbstractUser):
     """Authentication account, independent of monitored profiles."""
 
 
-class Profile(models.Model):
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profiles")
-    display_name = models.CharField(max_length=120)
+class TimestampedModel(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+
+    def lock_for_update(self, queryset):
+        try:
+            self.refresh_from_db(from_queryset=queryset.select_for_update())
+        except self.DoesNotExist:
+            raise ValidationError(f"The {self._meta.verbose_name} is no longer available.") from None
+
+
+class Profile(TimestampedModel):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profiles")
+    display_name = models.CharField(max_length=120)
 
     def __str__(self):
         return self.display_name
@@ -55,7 +67,7 @@ class Profile(models.Model):
 class ProfileAttributeQuerySet(models.QuerySet):
     def selectable(self, profile, linked_ids=()):
         """Inactive attributes may only be retained on their existing resource."""
-        return self.filter(models.Q(active=True) | models.Q(pk__in=linked_ids), profile=profile)
+        return self.filter(models.Q(active=True) | models.Q(pk__in=linked_ids), profile=profile).order_by("kind", "value", "pk")
 
     def update(self, **kwargs):
         if {"value", "value_digest"} & kwargs.keys():
@@ -71,7 +83,7 @@ class ProfileAttributeQuerySet(models.QuerySet):
         return super().bulk_create(objs, **kwargs)
 
 
-class ProfileAttribute(models.Model):
+class ProfileAttribute(TimestampedModel):
     class Kind(models.TextChoices):
         FULL_NAME = "full_name", "Full name"
         FIRST_NAME = "first_name", "First name"
@@ -92,17 +104,12 @@ class ProfileAttribute(models.Model):
         help_text="An optional description, such as Personal, Work or Former. Not used for matching.",
     )
     active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     objects = ProfileAttributeQuerySet.as_manager()
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(
-                fields=["profile", "kind", "value_digest"],
-                name="unique_profile_attribute_digest",
-            ),
+            models.UniqueConstraint(fields=["profile", "kind", "value_digest"], name="unique_profile_attribute_digest"),
         ]
 
     def normalized_digest(self):
@@ -120,37 +127,23 @@ class ProfileAttribute(models.Model):
         return super().save(*args, **kwargs)
 
     def clean(self):
-        super().clean()
         self.value_digest = self.normalized_digest()
-        if self.profile_id is None:
-            return
-
-        if self.pk and self.matches.exists() and not ProfileAttribute.objects.filter(
-            pk=self.pk, profile_id=self.profile_id, kind=self.kind, value=self.value
-        ).exists():
+        scoped = ProfileAttribute.objects.filter(profile_id=self.profile_id, kind=self.kind)
+        if self.pk and self.matches.exists() and not scoped.filter(pk=self.pk, value=self.value).exists():
             raise ValidationError("An attribute linked to matches cannot change its type or value.")
-
-        if ProfileAttribute.objects.filter(
-            profile_id=self.profile_id, kind=self.kind, value_digest=self.value_digest
-        ).exclude(pk=self.pk).exists():
+        if scoped.filter(value_digest=self.value_digest).exclude(pk=self.pk).exists():
             raise ValidationError({"value": "This value already exists for this attribute type."})
 
     def __str__(self):
         return self.get_kind_display()
 
 
-class Resource(models.Model):
+class Resource(TimestampedModel):
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="resources")
     url = models.URLField(max_length=2048)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["profile", "url"], name="unique_profile_resource_url"
-            ),
-        ]
+        constraints = [models.UniqueConstraint(fields=["profile", "url"], name="unique_profile_resource_url")]
 
     @property
     def hostname(self):
@@ -199,14 +192,11 @@ class Resource(models.Model):
 
     def revision(self, matches, visible=()) -> str:
         """An opaque revision for rejecting stale multi-record edits."""
-        state = (
-            self.pk, self.url, self.updated_at, sorted(visible),
-            [
-                (m.pk, m.attribute_id, m.validation_status, m.validation_at,
-                 m.resolved_at, m.notes, m.updated_at)
-                for m in sorted(matches, key=lambda match: match.pk)
-            ],
+        rows = sorted(
+            (m.pk, m.attribute_id, m.validation_status, m.validation_at, m.resolved_at, m.notes, m.updated_at)
+            for m in matches
         )
+        state = self.pk, self.url, self.updated_at, sorted(visible), rows
         return salted_hmac("oblivio.resource-edit", repr(state), algorithm="sha256").hexdigest()
 
     def _add_matches(self, attribute_ids, notes=""):
@@ -224,11 +214,7 @@ class Resource(models.Model):
         canonical_url = self.canonicalize_url(url)
         profile = self.profile
         profile._lock()
-        try:
-            self.refresh_from_db(from_queryset=profile.resources.select_for_update())
-        except Resource.DoesNotExist:
-            raise ValidationError("The resource is no longer available.") from None
-
+        self.lock_for_update(profile.resources)
         existing = list(self.matches.select_for_update().select_related("attribute").order_by("pk"))
         if any(match.attribute.profile_id != profile.pk for match in existing):
             raise ValidationError("The resource is no longer available.")
@@ -247,12 +233,9 @@ class Resource(models.Model):
         if profile.resources.filter(url=canonical_url).exclude(pk=self.pk).exists():
             raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
 
-        marked = {pk for pk, row in rows.items() if row["bulk_selected"]}
-        if bulk_status and bulk_status not in Match.ValidationStatus.values:
-            raise ValidationError("Select a valid bulk validation status.")
-        if not bulk_status and (marked or bulk_all):
+        bulk_targets = retained.keys() if bulk_all else {pk for pk, row in rows.items() if row["bulk_selected"]}
+        if not bulk_status and (bulk_targets or bulk_all):
             raise ValidationError("Choose a bulk validation status or clear the bulk selection.")
-        bulk_targets = retained.keys() if bulk_all else marked
         if bulk_status and (not bulk_targets or not bulk_targets <= retained.keys()):
             raise ValidationError("Select at least one retained match for bulk validation.")
 
@@ -265,7 +248,7 @@ class Resource(models.Model):
         for match in retained.values():
             row = rows.get(match.pk, {})
             requested_status = row.get("validation_status", match.validation_status)
-            if match.pk in bulk_targets and bulk_status:
+            if match.pk in bulk_targets:
                 requested_status = bulk_status
             elif url_changed and requested_status == match.validation_status:
                 # An unchanged form value is not a new verification of a new URL.
@@ -277,9 +260,7 @@ class Resource(models.Model):
                 match.updated_at = timezone.now()
                 changed.append(match)
 
-        Match.objects.bulk_update(
-            changed, ["validation_status", "validation_at", "resolved_at", "notes", "updated_at"]
-        )
+        Match.objects.bulk_update(changed, ["validation_status", "validation_at", "resolved_at", "notes", "updated_at"])
 
         if removed:
             self.matches.filter(attribute_id__in=removed).delete()
@@ -289,12 +270,10 @@ class Resource(models.Model):
 
 class MatchQuerySet(models.QuerySet):
     def for_profile(self, profile):
-        if profile is None:
-            return self.none()
-        return self.filter(resource__profile=profile, attribute__profile=profile)
+        return self.filter(resource__profile=profile, attribute__profile=profile).select_related("resource", "attribute")
 
 
-class Match(models.Model):
+class Match(TimestampedModel):
     class ValidationStatus(models.TextChoices):
         DISCOVERED = "discovered", "Discovered"
         CONFIRMED_POSITIVE = "confirmed_positive", "Confirmed positive"
@@ -308,21 +287,14 @@ class Match(models.Model):
     validation_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     objects = MatchQuerySet.as_manager()
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(
-                fields=["resource", "attribute"], name="unique_resource_attribute_match"
-            ),
+            models.UniqueConstraint(fields=["resource", "attribute"], name="unique_resource_attribute_match"),
             models.CheckConstraint(
-                condition=(
-                    models.Q(resolved_at__isnull=True)
-                    | models.Q(validation_status="confirmed_positive")
-                ),
+                condition=models.Q(resolved_at__isnull=True) | models.Q(validation_status="confirmed_positive"),
                 name="match_resolution_requires_positive",
             ),
         ]
@@ -370,11 +342,7 @@ class Match(models.Model):
     def _lock_for_review(self, profile, revision):
         """Recheck the current profile, selected match and displayed revision within a transaction."""
         profile._lock()
-        try:
-            scoped = Match.objects.for_profile(profile).select_related("resource", "attribute")
-            self.refresh_from_db(from_queryset=scoped.select_for_update())
-        except Match.DoesNotExist:
-            raise ValidationError("The match is no longer available.") from None
+        self.lock_for_update(Match.objects.for_profile(profile))
         if not constant_time_compare(self.revision, revision):
             raise ValidationError("This match has changed. Reload the page before continuing.")
 
@@ -382,9 +350,7 @@ class Match(models.Model):
     def confirm(self, *, profile: Profile, revision: str, status: str):
         """Confirm a discovered match directly from the inventory."""
         self._lock_for_review(profile, revision)
-        if not self.is_discovered or status not in (
-            Match.ValidationStatus.CONFIRMED_POSITIVE, Match.ValidationStatus.CONFIRMED_NEGATIVE,
-        ):
+        if not self.is_discovered or status == self.ValidationStatus.DISCOVERED:
             raise ValidationError("Only discovered matches can be confirmed using this action.")
         self.apply_validation(status)
         self.save(update_fields=["validation_status", "validation_at", "resolved_at", "updated_at"])
@@ -414,9 +380,5 @@ class Match(models.Model):
         self.delete()
 
     def clean(self):
-        super().clean()
-        if (
-            self.resource_id and self.attribute_id
-            and self.resource.profile_id != self.attribute.profile_id
-        ):
+        if self.resource_id and self.attribute_id and self.resource.profile_id != self.attribute.profile_id:
             raise ValidationError({"attribute": "Select an attribute from the resource's profile."})
