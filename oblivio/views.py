@@ -295,6 +295,7 @@ class MatchDetailView(MatchQuerySetMixin, DetailView):
             page_compact=True,
             resource=resource,
             resource_matches=matches,
+            validation_rows=[{"match": match, "revision": resource_revision(resource, [match]) if match.validation_status == Match.ValidationStatus.DISCOVERED else ""} for match in matches],
             **kwargs,
         )
 
@@ -321,6 +322,7 @@ class ResourceDetailView(OwnerScopedQuerySetMixin, DetailView):
             page_wide=True,
             page_compact=True,
             resource_matches=matches,
+            validation_rows=[{"match": match, "revision": resource_revision(resource, [match]) if match.validation_status == Match.ValidationStatus.DISCOVERED else ""} for match in matches],
             **kwargs,
         )
 
