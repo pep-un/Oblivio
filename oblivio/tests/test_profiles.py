@@ -392,6 +392,40 @@ class AttributeTests(TestCase):
                     self.assertTrue(response.context["attribute_filter"].form.errors)
                     self.assertContains(response, "Select a valid choice.")
 
+    def test_filter_dropdown_badge_counts_active_filters_and_clear_resets_it(self):
+        url = reverse("oblivio:profile")
+        for params, count in (
+            ({}, 0),
+            ({"kind": "city", "active": ""}, 1),
+            ({"active": "false"}, 1),
+            ({"kind": "city", "active": "true"}, 2),
+            ({"kind": "", "active": ""}, 0),
+        ):
+            with self.subTest(params=params):
+                response = self.client.get(url, params)
+                self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block mb-3">')
+                self.assertContains(response, '<summary class="btn btn-outline-secondary dropdown-toggle">')
+                self.assertContains(response, 'class="dropdown-menu filter-panel shadow-sm p-3 mt-1"')
+                self.assertContains(response, '>Apply</button>')
+                self.assertContains(response, f'href="{url}">Clear</a>')
+                if count:
+                    noun = "filter" if count == 1 else "filters"
+                    self.assertContains(
+                        response,
+                        f'<span class="badge rounded-pill text-bg-primary ms-1">{count}'
+                        f'<span class="visually-hidden"> active {noun}</span></span>',
+                        html=True,
+                    )
+                else:
+                    self.assertNotContains(response, "text-bg-primary ms-1")
+
+    def test_invalid_filter_opens_panel_without_counting_unapplied_filters(self):
+        response = self.client.get(reverse("oblivio:profile"), {"kind": "city", "active": "invalid"})
+        self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block mb-3" open>')
+        self.assertContains(response, "Select a valid choice.")
+        self.assertNotContains(response, "text-bg-primary ms-1")
+        self.assertNotContains(response, self.own.value)
+
     def test_filter_form_uses_only_categorical_fields_without_remote_assets(self):
         response = self.client.get(reverse("oblivio:profile"))
         self.assertEqual(list(response.context["attribute_filter"].form.fields), ["kind", "active"])
