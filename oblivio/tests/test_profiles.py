@@ -1,0 +1,271 @@
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from oblivio.models import Profile, ProfileAttribute
+
+User = get_user_model()
+
+
+class ProfileTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.alice = User.objects.create_user(username="alice-profile", email="alice@example.invalid")
+        cls.bob = User.objects.create_user(username="bob-profile")
+        cls.bob_profile = Profile.objects.create(owner=cls.bob, display_name="Other person")
+        ProfileAttribute.objects.create(
+            profile=cls.bob_profile, kind=ProfileAttribute.Kind.EMAIL, value="other@example.invalid"
+        )
+
+    def setUp(self):
+        self.client.force_login(self.alice)
+
+    def test_onboarding_does_not_create_on_get_or_copy_login_email(self):
+        response = self.client.get(reverse("oblivio:profile"))
+        self.assertContains(response, "Create your profile")
+        self.assertFalse(Profile.objects.filter(owner=self.alice).exists())
+        self.assertNotContains(response, self.alice.email)
+        self.assertRedirects(
+            self.client.post(reverse("oblivio:profile"), {"display_name": "My profile"}),
+            reverse("oblivio:profile"),
+        )
+        profile = Profile.objects.get(owner=self.alice)
+        self.assertEqual(profile.display_name, "My profile")
+        self.assertFalse(profile.attributes.exists())
+
+    def test_server_sets_owner_and_repeated_post_updates_single_profile(self):
+        url = reverse("oblivio:profile")
+        self.client.post(url, {"display_name": "My profile", "owner": self.bob.pk})
+        self.assertRedirects(
+            self.client.post(url, {"display_name": "Updated", "owner": self.bob.pk}),
+            url,
+        )
+        self.assertEqual(Profile.objects.filter(owner=self.alice).count(), 1)
+        self.assertEqual(Profile.objects.get(owner=self.alice).display_name, "Updated")
+        self.bob_profile.refresh_from_db()
+        self.assertEqual(self.bob_profile.display_name, "Other person")
+
+    def test_invalid_display_name_does_not_create_profile(self):
+        response = self.client.post(reverse("oblivio:profile"), {"display_name": "   "})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        self.assertFalse(Profile.objects.filter(owner=self.alice).exists())
+
+    def test_profile_page_does_not_show_foreign_data(self):
+        Profile.objects.create(owner=self.alice, display_name="My profile")
+        response = self.client.get(reverse("oblivio:profile") + f"?profile={self.bob_profile.pk}")
+        self.assertContains(response, "My profile")
+        self.assertNotContains(response, "Other person")
+        self.assertNotContains(response, "other@example.invalid")
+
+    def test_multiple_profiles_are_allowed_in_database_but_ui_fails_closed(self):
+        Profile.objects.create(owner=self.alice, display_name="First")
+        Profile.objects.create(owner=self.alice, display_name="Second")
+        self.assertEqual(Profile.objects.filter(owner=self.alice).count(), 2)
+        for method, url in (
+            ("get", reverse("oblivio:profile")),
+            ("post", reverse("oblivio:profile")),
+            ("get", reverse("oblivio:attribute-create")),
+            ("post", reverse("oblivio:profile-delete")),
+        ):
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method)(url)
+                self.assertEqual(response.status_code, 404)
+        self.assertEqual(Profile.objects.filter(owner=self.alice).count(), 2)
+
+    def test_profile_delete_requires_post_and_removes_only_own_attributes(self):
+        profile = Profile.objects.create(owner=self.alice, display_name="My profile")
+        ProfileAttribute.objects.create(profile=profile, kind="city", value="Synthetic City")
+        url = reverse("oblivio:profile-delete")
+        self.assertContains(self.client.get(url), "all its personal information")
+        self.assertTrue(Profile.objects.filter(pk=profile.pk).exists())
+        self.assertEqual(self.client.delete(url).status_code, 405)
+        self.assertRedirects(
+            self.client.post(url, {"profile": self.bob_profile.pk}),
+            reverse("oblivio:profile"),
+        )
+        self.assertFalse(Profile.objects.filter(pk=profile.pk).exists())
+        self.assertTrue(User.objects.filter(pk=self.alice.pk).exists())
+        self.assertFalse(ProfileAttribute.objects.filter(profile_id=profile.pk).exists())
+        self.assertTrue(Profile.objects.filter(pk=self.bob_profile.pk).exists())
+
+    def test_anonymous_profile_and_attribute_access_redirects(self):
+        self.client.logout()
+        for url in (reverse("oblivio:profile"), reverse("oblivio:profile-delete"),
+                    reverse("oblivio:attribute-create")):
+            with self.subTest(url=url):
+                self.assertRedirects(self.client.get(url), reverse("login") + "?next=" + url)
+
+    def test_attribute_creation_requires_a_profile(self):
+        url = reverse("oblivio:attribute-create")
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {"kind": "city", "value": "Synthetic"}).status_code, 404)
+
+
+class AttributeTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.alice = User.objects.create_user(username="attribute-alice")
+        cls.bob = User.objects.create_user(username="attribute-bob")
+        cls.profile = Profile.objects.create(owner=cls.alice, display_name="My profile")
+        cls.other_profile = Profile.objects.create(owner=cls.bob, display_name="Other profile")
+        cls.foreign = ProfileAttribute.objects.create(
+            profile=cls.other_profile, kind="email", value="foreign@example.invalid"
+        )
+        cls.own = ProfileAttribute.objects.create(profile=cls.profile, kind="city", value="Synthetic City")
+
+    def setUp(self):
+        self.client.force_login(self.alice)
+
+    def create(self, **overrides):
+        data = {"kind": "email", "label": "", "value": "first@example.invalid", "active": "on"}
+        data.update(overrides)
+        return self.client.post(reverse("oblivio:attribute-create"), data)
+
+    def test_create_distinct_values_same_type_and_ignore_forged_profile(self):
+        self.assertRedirects(self.create(profile=self.other_profile.pk), reverse("oblivio:profile"))
+        self.assertRedirects(self.create(value="second@example.invalid"), reverse("oblivio:profile"))
+        self.assertEqual(self.profile.attributes.filter(kind="email").count(), 2)
+        self.assertEqual(self.other_profile.attributes.count(), 1)
+
+    def test_normalized_duplicate_is_rejected_but_different_kind_is_allowed(self):
+        self.assertRedirects(self.create(kind="alias", value="Ａlïce   Test"), reverse("oblivio:profile"))
+        response = self.create(kind="alias", value="ALÏCE test")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("value", response.context["form"].errors)
+        self.assertRedirects(self.create(kind="full_name", value="ALÏCE test"), reverse("oblivio:profile"))
+        self.assertEqual(self.profile.attributes.get(kind="alias").value, "Ａlïce   Test")
+
+    def test_empty_value_invalid_kind_and_duplicate_are_rejected(self):
+        for data in (
+            {"value": "   "}, {"kind": "unsupported"}, {"kind": "city", "value": "Synthetic City"},
+        ):
+            with self.subTest(data=data):
+                response = self.create(**data)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context["form"].errors)
+        self.assertEqual(self.profile.attributes.count(), 1)
+
+    def test_update_can_deactivate_and_reactivate_own_attribute(self):
+        url = reverse("oblivio:attribute-edit", args=[self.own.pk])
+        self.assertContains(self.client.get(url), self.own.value)
+        self.assertRedirects(self.client.post(url, {
+            "kind": "city", "label": "Former residence", "value": "New City",
+            "profile": self.other_profile.pk,
+        }), reverse("oblivio:profile"))
+        self.own.refresh_from_db()
+        self.assertFalse(self.own.active)
+        self.assertEqual(self.own.profile, self.profile)
+        self.assertEqual(self.own.value, "New City")
+        self.assertNotIn(self.own, ProfileAttribute.objects.active_for_profile(self.profile))
+        response = self.client.post(url, {
+            "kind": "city", "label": "Former residence", "value": "New City", "active": "on",
+        })
+        self.assertRedirects(response, reverse("oblivio:profile"))
+        self.assertIn(self.own, ProfileAttribute.objects.active_for_profile(self.profile))
+
+    def test_editing_to_another_normalized_attribute_rejected(self):
+        other = ProfileAttribute.objects.create(profile=self.profile, kind="city", value="Other City")
+        response = self.client.post(reverse("oblivio:attribute-edit", args=[other.pk]), {
+            "kind": "city", "value": "synthetic  city", "active": "on",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("value", response.context["form"].errors)
+        other.refresh_from_db()
+        self.assertEqual(other.value, "Other City")
+
+    def test_active_selection_excludes_inactive_and_foreign(self):
+        ProfileAttribute.objects.create(profile=self.profile, kind="alias", value="Old alias", active=False)
+        self.assertEqual(list(ProfileAttribute.objects.active_for_profile(self.profile)), [self.own])
+
+    def test_foreign_object_access_denied_on_get_and_post(self):
+        for route in ("oblivio:attribute-edit", "oblivio:attribute-delete"):
+            url = reverse(route, args=[self.foreign.pk])
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.post(url, {"kind": "email", "value": "changed"}).status_code, 404)
+        self.foreign.refresh_from_db()
+        self.assertEqual(self.foreign.value, "foreign@example.invalid")
+
+    def test_delete_own_attribute_requires_confirmation_and_post(self):
+        url = reverse("oblivio:attribute-delete", args=[self.own.pk])
+        self.assertContains(self.client.get(url), self.own.value)
+        self.assertTrue(ProfileAttribute.objects.filter(pk=self.own.pk).exists())
+        self.assertRedirects(self.client.post(url), reverse("oblivio:profile"))
+        self.assertFalse(ProfileAttribute.objects.filter(pk=self.own.pk).exists())
+        self.assertTrue(ProfileAttribute.objects.filter(pk=self.foreign.pk).exists())
+
+    def test_profile_attribute_forms_enforce_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.alice)
+        url = reverse("oblivio:attribute-create")
+        self.assertEqual(client.post(url, {"kind": "alias", "value": "New"}).status_code, 403)
+        self.assertEqual(client.post(reverse("oblivio:attribute-delete", args=[self.own.pk])).status_code, 403)
+        self.assertTrue(ProfileAttribute.objects.filter(pk=self.own.pk).exists())
+
+    def test_rendered_attribute_values_are_escaped(self):
+        self.assertRedirects(self.create(kind="other", value="<script>alert(1)</script>"), reverse("oblivio:profile"))
+        response = self.client.get(reverse("oblivio:profile"))
+        self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
+        self.assertNotContains(response, "<script>alert(1)</script>")
+
+    def test_exact_duplicate_database_constraint(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ProfileAttribute.objects.create(profile=self.profile, kind=self.own.kind, value=self.own.value)
+
+    def test_model_validation_rejects_equivalent_value(self):
+        attribute = ProfileAttribute(profile=self.profile, kind="city", value="synthetic  CITY")
+        with self.assertRaises(ValidationError):
+            attribute.full_clean()
+
+
+class ProfileAdminTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(username="profile-admin", password="synthetic-admin")
+        cls.user = User.objects.create_user(username="profile-user")
+        cls.other = User.objects.create_user(username="profile-other")
+        cls.profile = Profile.objects.create(owner=cls.user, display_name="First profile")
+        cls.attribute = ProfileAttribute.objects.create(profile=cls.profile, kind="alias", value="Alice")
+
+    def test_trusted_admin_can_create_profile_once(self):
+        self.client.force_login(self.admin)
+        url = reverse("admin:oblivio_profile_add")
+        response = self.client.post(url, {"owner": self.other.pk, "display_name": "New"})
+        self.assertEqual(response.status_code, 302)
+        response = self.client.post(url, {"owner": self.other.pk, "display_name": "Duplicate"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("owner", response.context["adminform"].form.errors)
+        self.assertEqual(Profile.objects.filter(owner=self.other).count(), 1)
+
+    def test_admin_cannot_reassign_existing_owner_or_attribute_profile(self):
+        self.client.force_login(self.admin)
+        other_profile = Profile.objects.create(owner=self.other, display_name="Other")
+        response = self.client.post(reverse("admin:oblivio_profile_change", args=[self.profile.pk]), {
+            "owner": self.other.pk, "display_name": "Updated",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.owner, self.user)
+        response = self.client.post(reverse("admin:oblivio_profileattribute_change", args=[self.attribute.pk]), {
+            "profile": other_profile.pk, "kind": "alias", "value": "Alice", "active": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.attribute.refresh_from_db()
+        self.assertEqual(self.attribute.profile, self.profile)
+
+    def test_admin_rejects_normalized_duplicate(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("admin:oblivio_profileattribute_add"), {
+            "profile": self.profile.pk, "kind": "alias", "value": "ALICE", "active": "on",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("value", response.context["adminform"].form.errors)
+
+    def test_ordinary_user_cannot_access_profile_admin(self):
+        self.client.force_login(self.user)
+        for route in ("admin:oblivio_profile_changelist", "admin:oblivio_profileattribute_changelist"):
+            response = self.client.get(reverse(route))
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(response.url.startswith(reverse("admin:login") + "?next="))

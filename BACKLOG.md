@@ -22,13 +22,14 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 - **Verification:** Authentication success/failure, logout POST and CSRF, permission boundaries with two independent users, scope tests for each protected view.
 - **Status:** Implemented and verified; ready for review. All 24 tests passed, including same-origin browser form policy, native admin provisioning, authentication, POST/CSRF logout and two-account owner-scope isolation. Local HTTP login/logout verified with runserver. No business models introduced.
 
-### [ ] OB-03 — Profile and personal data attributes
+### [x] OB-03 — Profile and personal data attributes
 
 - **Depends on:** OB-02.
 - **Scope:** F01 profile lifecycle and attribute management.
 - **Deliverables:** Profile and ProfileAttribute models/migrations, forms, profile/attribute views, administrative constraints.
 - **Acceptance:** An account can manage its single current profile; database relationship remains one-to-many; several distinct values of one type are supported; empty/duplicate values are rejected; login email is not copied automatically; inactive and foreign attributes cannot be selected for new matches.
 - **Verification:** Create/edit/delete and normalization tests, owner isolation, zero-profile onboarding, single-profile UI invariant, inactive attributes and forged IDs.
+- **Status:** Implemented and verified; ready for review. All 48 tests passed; the OB-02 database upgrade preserves existing accounts, and local HTTP profile creation and normalized duplicate rejection were verified. Active current-profile attribute selection is provided for OB-04; no Resource or Match model has been introduced.
 
 ### [ ] OB-04 — Resource and checkbox-based match creation
 

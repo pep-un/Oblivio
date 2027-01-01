@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Profile | Oblivio{% endblock %}
+
+{% block content %}
+  {% if profile %}
+    <h1 class="h3 mb-4">Profile</h1>
+  {% else %}
+    <h1 class="h3 mb-4">Create your profile</h1>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn btn-primary" type="submit">{% if profile %}Save{% else %}Create profile{% endif %}</button>
+  </form>
+
+  {% if profile %}
+    <hr class="my-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <h2 class="h5 mb-0">Personal information</h2>
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:attribute-create' %}">Add attribute</a>
+    </div>
+    {% for attribute in profile.attributes.all %}
+      <div class="border rounded p-3 mb-2">
+        <div class="fw-semibold">
+          {{ attribute.get_kind_display }}{% if attribute.label %} — {{ attribute.label }}{% endif %}
+        </div>
+        <div class="text-break">{{ attribute.value }}</div>
+        <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
+          <span class="text-secondary">{% if attribute.active %}Active{% else %}Inactive{% endif %}</span>
+          <a href="{% url 'oblivio:attribute-edit' attribute.pk %}">Edit</a>
+          <a href="{% url 'oblivio:attribute-delete' attribute.pk %}">Delete</a>
+        </div>
+      </div>
+    {% empty %}
+      <p class="text-secondary">No attributes yet.</p>
+    {% endfor %}
+    <hr class="my-4">
+    <a class="btn btn-outline-danger" href="{% url 'oblivio:profile-delete' %}">Delete profile</a>
+  {% endif %}
+{% endblock %}

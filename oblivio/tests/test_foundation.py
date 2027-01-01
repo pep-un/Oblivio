@@ -11,10 +11,10 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 class ModelTests(TestCase):
-    def test_only_foundation_user_model_exists(self):
+    def test_only_models_in_current_backlog_scope_exist(self):
         self.assertEqual(
             [model.__name__ for model in apps.get_app_config("oblivio").get_models()],
-            ["User"],
+            ["User", "Profile", "ProfileAttribute"],
         )
         self.assertEqual(settings.AUTH_USER_MODEL, "oblivio.User")
 

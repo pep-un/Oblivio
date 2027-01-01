@@ -12,6 +12,7 @@
     <header class="bg-body border-bottom">
       <nav class="container d-flex flex-wrap align-items-center gap-3 py-3" aria-label="Main navigation">
         <a class="navbar-brand fw-semibold me-auto" href="{% url 'oblivio:foundation' %}">Oblivio</a>
+        <a href="{% url 'oblivio:profile' %}">Profile</a>
         <span>{{ user.get_username }}</span>
         {% if user.is_staff %}
           <a href="{% url 'admin:index' %}">Administration</a>

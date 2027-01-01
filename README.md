@@ -27,7 +27,7 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 
 ## Local development
 
-The project currently provides authentication and the project foundation; exposure inventory screens
+The project currently provides authentication and profile management; exposure inventory screens
 are not implemented yet. Python 3.12+ is required.
 
 ```sh
@@ -63,5 +63,6 @@ python manage.py createsuperuser
 
 Sign in at http://127.0.0.1:8000/admin/ to create ordinary user accounts.
 Leave staff and superuser privileges disabled for ordinary users. Users can
-then sign in at http://127.0.0.1:8000/accounts/login/. No public sign-up,
+then sign in at http://127.0.0.1:8000/accounts/login/ and open Profile
+to create and manage their personal data attributes. No public sign-up,
 password-reset email or default account is provided.
