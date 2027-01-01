@@ -1,7 +1,7 @@
-{% load oblivio_widgets %}{% if record.is_discovered %}{{ record.get_validation_status_display }}
+{% if record.is_discovered %}{{ record.get_validation_status_display }}
 <form method="post" action="{% url 'oblivio:match-validation' record.pk %}{% querystring %}" class="d-inline-flex align-middle ms-2">
   {% csrf_token %}
-  <input type="hidden" name="revision" value="{{ record|match_revision }}">
+  <input type="hidden" name="revision" value="{{ record.revision }}">
   <div class="btn-group btn-group-sm validation-thumbs" role="group" aria-label="Confirm discovered match">
     <button type="submit" name="validation_status" value="confirmed_positive" class="btn btn-outline-success" aria-label="Confirm positive" title="Confirm positive"><span class="bi bi-hand-thumbs-up" aria-hidden="true"></span></button>
     <button type="submit" name="validation_status" value="confirmed_negative" class="btn btn-outline-danger" aria-label="Confirm negative" title="Confirm negative"><span class="bi bi-hand-thumbs-down" aria-hidden="true"></span></button>

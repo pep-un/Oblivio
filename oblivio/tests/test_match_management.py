@@ -9,7 +9,6 @@ from django.utils import timezone
 from django.views.generic import DeleteView, UpdateView
 
 from oblivio.models import Match, Profile, ProfileAttribute, Resource
-from oblivio.services import delete_match, resource_revision, update_match_resolution
 
 from .helpers import create_owner
 
@@ -56,7 +55,7 @@ class MatchManagementTests(TestCase):
 
     def revision(self, match):
         match.refresh_from_db()
-        return resource_revision(match.resource, [match])
+        return match.revision
 
     def resolution_payload(self, match, action="remove", note="Reviewed manually", **overrides):
         return {"revision": self.revision(match), "action": action, "note": note, **overrides}
@@ -316,8 +315,8 @@ class MatchManagementTests(TestCase):
                 self.action_url(match, "resolution"), self.resolution_payload(match)
             ).status_code, 404)
             with self.assertRaises(ValidationError):
-                update_match_resolution(
-                    profile=self.profile, match_id=match.pk, revision=self.revision(match),
+                match.update_resolution(
+                    profile=self.profile, revision=self.revision(match),
                     action="remove", note="Cannot remove",
                 )
         url = self.action_url(self.positive, "resolution")
@@ -378,10 +377,10 @@ class MatchManagementTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 404)
                 self.assertEqual(self.client.post(url, self.resolution_payload(match)).status_code, 404)
         with self.assertRaises(ValidationError):
-            delete_match(profile=self.profile, match_id=self.foreign_match.pk, revision=self.revision(self.foreign_match))
+            self.foreign_match.delete_reviewed(profile=self.profile, revision=self.revision(self.foreign_match))
         with self.assertRaises(ValidationError):
-            update_match_resolution(
-                profile=self.profile, match_id=self.foreign_match.pk, revision=self.revision(self.foreign_match),
+            self.foreign_match.update_resolution(
+                profile=self.profile, revision=self.revision(self.foreign_match),
                 action="remove", note="Forbidden",
             )
         client = Client(enforce_csrf_checks=True)

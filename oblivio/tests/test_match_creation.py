@@ -9,8 +9,6 @@ from django.utils import timezone
 
 from oblivio.forms import MatchCreateForm
 from oblivio.models import Match, Resource
-from oblivio.resource_urls import canonicalize_url
-from oblivio.services import create_matches
 
 from .helpers import create_owner
 
@@ -26,7 +24,7 @@ class URLTests(SimpleTestCase):
             ("https://example.org?", "https://example.org/?"),
         ):
             with self.subTest(source=source):
-                self.assertEqual(canonicalize_url(source), expected)
+                self.assertEqual(Resource.canonicalize_url(source), expected)
 
     def test_reject_ambiguous_urls(self):
         for url in (
@@ -39,7 +37,7 @@ class URLTests(SimpleTestCase):
         ):
             with self.subTest(url=url):
                 with self.assertRaises(ValidationError):
-                    canonicalize_url(url)
+                    Resource.canonicalize_url(url)
 
 
 class MatchCreationTests(TestCase):
@@ -159,15 +157,15 @@ class MatchCreationTests(TestCase):
         client.get(self.url, {"url": "https://example.org", "attributes": self.ids})
         self.assert_empty()
 
-    def test_service_rechecks_a_stale_bound_form(self):
+    def test_profile_rechecks_a_stale_bound_form(self):
         form = MatchCreateForm({"url": "https://example.org", "attributes": self.ids}, profile=self.profile)
         self.assertTrue(form.is_valid())
         self.profile.attributes.filter(pk=self.ids[1]).update(active=False)
         with self.assertRaises(ValidationError):
-            create_matches(profile=self.profile, url=form.cleaned_data["url"], attributes=form.cleaned_data["attributes"])
+            self.profile.create_matches(url=form.cleaned_data["url"], attributes=form.cleaned_data["attributes"])
         self.assert_empty()
         with self.assertRaises(ValidationError):
-            create_matches(profile=self.profile, url="https://example.org", attributes=[self.foreign_attribute])
+            self.profile.create_matches(url="https://example.org", attributes=[self.foreign_attribute])
         self.assert_empty()
 
     def test_partial_write_rolls_back(self):

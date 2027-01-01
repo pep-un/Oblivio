@@ -1,7 +1,6 @@
 from django import template
 from django_filters.constants import EMPTY_VALUES
 
-from ..services import resource_revision
 
 register = template.Library()
 
@@ -15,8 +14,3 @@ def active_filter_count(form):
         form.cleaned_data.get(field.name) not in EMPTY_VALUES
         for field in form.visible_fields()
     )
-
-
-@register.filter
-def match_revision(match):
-    return resource_revision(match.resource, [match])

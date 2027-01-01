@@ -3,7 +3,6 @@ from django.test import SimpleTestCase
 from django.utils import timezone
 
 from oblivio.models import Match
-from oblivio.services import apply_match_validation
 
 
 class MatchValidationTests(SimpleTestCase):
@@ -17,7 +16,7 @@ class MatchValidationTests(SimpleTestCase):
                         validation_at=now if before != Match.ValidationStatus.DISCOVERED else None,
                         resolved_at=now if before == Match.ValidationStatus.CONFIRMED_POSITIVE else None,
                     )
-                    fields = apply_match_validation(match, after)
+                    fields = match.apply_validation(after)
                     self.assertEqual(match.validation_status, after)
                     if before == after:
                         self.assertEqual(fields, set())
@@ -35,12 +34,12 @@ class MatchValidationTests(SimpleTestCase):
             validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE,
             validation_at=timezone.now(), resolved_at=timezone.now(),
         )
-        fields = apply_match_validation(match, Match.ValidationStatus.CONFIRMED_POSITIVE, identity_changed=True)
+        fields = match.apply_validation(Match.ValidationStatus.CONFIRMED_POSITIVE, identity_changed=True)
         self.assertIn("resolved_at", fields)
         self.assertIsNone(match.resolved_at)
 
     def test_invalid_status_is_rejected(self):
         match = Match()
         with self.assertRaises(ValidationError):
-            apply_match_validation(match, "removed")
+            match.apply_validation("removed")
         self.assertEqual(match.validation_status, Match.ValidationStatus.DISCOVERED)

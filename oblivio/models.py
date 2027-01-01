@@ -1,13 +1,15 @@
+import re
 import unicodedata
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.core.validators import URLValidator
+from django.db import models, transaction
 from django.urls import reverse
-
-from .resource_urls import canonicalize_url
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 
 class User(AbstractUser):
@@ -24,6 +26,38 @@ class Profile(models.Model):
 
     def __str__(self):
         return self.display_name
+
+    def _lock(self) -> None:
+        if not Profile.objects.select_for_update().filter(
+            pk=self.pk, owner_id=self.owner_id
+        ).exists():
+            raise ValidationError("The current profile is no longer available.")
+
+    def _checked_attributes(self, attributes, linked_ids=()):
+        """Recheck form choices under the transaction before creating or moving associations."""
+        ids = {attribute.pk for attribute in attributes}
+        if not ids or None in ids:
+            raise ValidationError("Select at least one personal data attribute.")
+        allowed = ProfileAttribute.objects.select_for_update().selectable(self, linked_ids)
+        selected = allowed.order_by("pk").in_bulk(ids)
+        if selected.keys() != ids:
+            raise ValidationError("One or more selected attributes are no longer available.")
+        return selected
+
+    @transaction.atomic
+    def create_matches(self, *, url: str, attributes, notes: str = "") -> tuple[int, int]:
+        """Create missing matches as one unit and return created and existing counts."""
+        canonical_url = Resource.canonicalize_url(url)
+        self._lock()
+        selected = self._checked_attributes(attributes)
+        resource, _ = self.resources.get_or_create(url=canonical_url)
+        created_count = 0
+        for attribute in selected.values():
+            _, created = Match.objects.get_or_create(
+                resource=resource, attribute=attribute, defaults={"notes": notes}
+            )
+            created_count += int(created)
+        return created_count, len(selected) - created_count
 
 
 class ProfileAttributeQuerySet(models.QuerySet):
@@ -125,12 +159,137 @@ class Resource(models.Model):
     def clean(self):
         super().clean()
         try:
-            self.url = canonicalize_url(self.url)
+            self.url = self.canonicalize_url(self.url)
         except ValidationError as error:
             raise ValidationError({"url": error}) from None
 
     def __str__(self):
         return self.hostname or "Resource"
+
+    @staticmethod
+    def canonicalize_url(value: str) -> str:
+        error = "Enter an unambiguous HTTP or HTTPS URL."
+        # urlsplit removes some whitespace/control characters before parsing.
+        if not value or len(value) > 2048 or any(
+            char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\"
+            for char in value
+        ):
+            raise ValidationError(error)
+        if re.search(r"%(?![0-9a-fA-F]{2})", value):
+            raise ValidationError(error)
+        try:
+            parts = urlsplit(value)
+            scheme = parts.scheme.lower()
+            if (
+                scheme not in ("http", "https")
+                or not parts.hostname
+                or "@" in parts.netloc
+                or "%" in parts.netloc
+                or parts.netloc.endswith(":")
+            ):
+                raise ValueError
+            if "[" in parts.netloc and not re.fullmatch(r"\[[^\]]+\](?::[0-9]+)?", parts.netloc):
+                raise ValueError
+            host = parts.hostname.encode("idna").decode("ascii").lower()
+            port = parts.port
+            if ":" in host:
+                host = f"[{host}]"
+            if port is not None and (scheme, port) not in (("http", 80), ("https", 443)):
+                host = f"{host}:{port}"
+            result = f"{scheme}://{host}{parts.path or '/'}"
+            # Preserve even an explicit empty query; only strip the fragment.
+            if "?" in value.split("#", 1)[0]:
+                result += "?" + parts.query
+            URLValidator(schemes=["http", "https"])(result)
+            if len(result) > 2048:
+                raise ValueError
+        except (ValueError, UnicodeError, ValidationError):
+            raise ValidationError(error) from None
+        return result
+
+
+    def revision(self, matches) -> str:
+        """An opaque revision for rejecting stale multi-record edits."""
+        state = (
+            self.pk, self.url, self.updated_at,
+            [
+                (m.pk, m.attribute_id, m.validation_status, m.validation_at,
+                 m.resolved_at, m.notes, m.updated_at)
+                for m in sorted(matches, key=lambda match: match.pk)
+            ],
+        )
+        return salted_hmac("oblivio.resource-edit", repr(state), algorithm="sha256").hexdigest()
+
+    @transaction.atomic
+    def update_matches(
+        self, *, url: str, attributes,
+        revision: str, confirm_removals: bool, rows: dict,
+        bulk_status: str = "", bulk_all: bool = False,
+    ) -> tuple[int, int, int]:
+        """Update shared resource data and its match set as a single transaction."""
+        canonical_url = self.canonicalize_url(url)
+        profile = self.profile
+        profile._lock()
+        try:
+            self.refresh_from_db(from_queryset=profile.resources.select_for_update())
+        except Resource.DoesNotExist:
+            raise ValidationError("The resource is no longer available.") from None
+
+        existing = list(self.matches.select_for_update().select_related("attribute").order_by("pk"))
+        if any(match.attribute.profile_id != profile.pk for match in existing):
+            raise ValidationError("The resource is no longer available.")
+        if not constant_time_compare(self.revision(existing), revision):
+            raise ValidationError("These matches have changed. Reload the page before saving.")
+        if set(rows) != {match.pk for match in existing}:
+            raise ValidationError("The match selection has changed. Reload the page.")
+
+        existing_ids = {match.attribute_id for match in existing}
+        attribute_ids = profile._checked_attributes(attributes, existing_ids).keys()
+        removed = [match for match in existing if match.attribute_id not in attribute_ids]
+        retained = [match for match in existing if match.attribute_id in attribute_ids]
+        if removed and not confirm_removals:
+            raise ValidationError("Confirm the permanent deletion of unchecked matches.")
+        if profile.resources.filter(url=canonical_url).exclude(pk=self.pk).exists():
+            raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
+
+        marked = {pk for pk, row in rows.items() if row["bulk_selected"]}
+        retained_pks = {match.pk for match in retained}
+        if bulk_status and bulk_status not in Match.ValidationStatus.values:
+            raise ValidationError("Select a valid bulk validation status.")
+        if not bulk_status and (marked or bulk_all):
+            raise ValidationError("Choose a bulk validation status or clear the bulk selection.")
+        bulk_targets = retained_pks if bulk_all else marked
+        if bulk_status and (not bulk_targets or not bulk_targets <= retained_pks):
+            raise ValidationError("Select at least one retained match for bulk validation.")
+
+        url_changed = self.url != canonical_url
+        if url_changed:
+            self.url = canonical_url
+            self.save(update_fields=["url", "updated_at"])
+
+        updated_count = 0
+        for match in retained:
+            row = rows[match.pk]
+            requested_status = row["validation_status"]
+            if match.pk in bulk_targets and bulk_status:
+                requested_status = bulk_status
+            elif url_changed and requested_status == match.validation_status:
+                # An unchanged form value is not a new verification of a new URL.
+                requested_status = Match.ValidationStatus.DISCOVERED
+            fields = match.apply_validation(requested_status, identity_changed=url_changed)
+            if match.notes != row["notes"]:
+                match.notes = row["notes"]
+                fields.add("notes")
+            if fields:
+                match.save(update_fields=fields | {"updated_at"})
+                updated_count += 1
+
+        if removed:
+            self.matches.filter(pk__in=[match.pk for match in removed]).delete()
+        new_ids = attribute_ids - existing_ids
+        for attribute_id in sorted(new_ids):
+            self.matches.create(attribute_id=attribute_id)
+        return len(new_ids), len(removed), updated_count
 
 
 class MatchQuerySet(models.QuerySet):
@@ -201,6 +360,81 @@ class Match(models.Model):
         if self.is_positive:
             return "Not removed"
         return "Not applicable"
+
+    @property
+    def revision(self):
+        return self.resource.revision([self])
+
+    def apply_validation(self, status: str, *, identity_changed=False) -> set[str]:
+        """Apply a manual validation decision without carrying resolution to a new identity."""
+        if status not in self.ValidationStatus.values:
+            raise ValidationError("Select a valid validation status.")
+        if self.validation_status == status and not identity_changed:
+            return set()
+
+        self.validation_status = status
+        self.validation_at = (
+            None if status == self.ValidationStatus.DISCOVERED else timezone.now()
+        )
+        fields = {"validation_status", "validation_at"}
+        if identity_changed or status != self.ValidationStatus.CONFIRMED_POSITIVE:
+            self.resolved_at = None
+            fields.add("resolved_at")
+        return fields
+
+    def _lock_for_review(self, profile, revision):
+        """Recheck the current profile, selected match and displayed revision within a transaction."""
+        profile._lock()
+        try:
+            self.refresh_from_db(
+                from_queryset=Match.objects.for_profile(profile).select_for_update().select_related(
+                    "resource", "attribute",
+                )
+            )
+        except Match.DoesNotExist:
+            raise ValidationError("The match is no longer available.") from None
+        if not constant_time_compare(self.revision, revision):
+            raise ValidationError("This match has changed. Reload the page before continuing.")
+
+    @transaction.atomic
+    def confirm(self, *, profile: Profile, revision: str, status: str):
+        """Confirm a discovered match directly from the inventory."""
+        self._lock_for_review(profile, revision)
+        if not self.is_discovered or status not in (
+            Match.ValidationStatus.CONFIRMED_POSITIVE, Match.ValidationStatus.CONFIRMED_NEGATIVE,
+        ):
+            raise ValidationError("Only discovered matches can be confirmed using this action.")
+        fields = self.apply_validation(status)
+        self.save(update_fields=fields | {"updated_at"})
+
+    @transaction.atomic
+    def update_resolution(self, *, profile: Profile, revision: str, action: str, note: str):
+        """Mark a confirmed positive match removed or reopen it, with a required note."""
+        self._lock_for_review(profile, revision)
+        if not self.is_positive:
+            raise ValidationError("Only confirmed positive matches may be marked removed or reopened.")
+        note = note.strip()
+        if not note:
+            raise ValidationError("Enter a note for this action.")
+        now = timezone.now()
+        if action == "remove" and not self.is_resolved:
+            self.resolved_at = now
+            label = "Marked removed"
+        elif action == "reopen" and self.is_resolved:
+            self.resolved_at = None
+            label = "Reopened"
+        else:
+            raise ValidationError("This resolution action is not available for the current match state.")
+
+        entry = f"{label} ({now.isoformat(timespec='seconds')}): {note}"
+        self.notes = f"{self.notes}\n\n{entry}" if self.notes else entry
+        self.save(update_fields=["resolved_at", "notes", "updated_at"])
+
+    @transaction.atomic
+    def delete_reviewed(self, *, profile: Profile, revision: str):
+        """Delete only the explicitly confirmed match, not its shared resource or attribute."""
+        self._lock_for_review(profile, revision)
+        self.delete()
 
     def clean(self):
         super().clean()

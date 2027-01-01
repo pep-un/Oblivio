@@ -1,8 +1,6 @@
 from django import forms
 
 from .models import Match, ProfileAttribute, Resource
-from .resource_urls import canonicalize_url
-from .services import resource_revision, update_resource_matches
 
 
 class ProfileAttributeForm(forms.ModelForm):
@@ -36,7 +34,7 @@ class ResourceMatchForm(forms.ModelForm):
     )
 
     def clean_url(self):
-        return canonicalize_url(self.cleaned_data["url"])
+        return Resource.canonicalize_url(self.cleaned_data["url"])
 
 
 class MatchCreateForm(ResourceMatchForm):
@@ -93,7 +91,7 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         # Cap submitted rows before Django constructs forms, using the same scoped queryset.
         self.rows.max_num = self.rows.absolute_max = len(existing)
         self.initial["attributes"] = [m.attribute_id for m in existing]
-        self.initial["revision"] = resource_revision(resource, existing)
+        self.initial["revision"] = resource.revision(existing)
         self.fields["url"].help_text = (
             "Changing the URL clears previous removal dates and resets unchanged validations to Discovered."
         )
@@ -129,8 +127,7 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         if not commit:
             return resource
         # Apply the inline edits, association changes and bulk decisions atomically.
-        resource.edit_counts = update_resource_matches(
-            profile=resource.profile, resource_id=resource.pk,
+        resource.edit_counts = resource.update_matches(
             rows={r["id"]: r for r in self.rows.cleaned_data}, **self.cleaned_data,
         )
         return resource
@@ -156,7 +153,7 @@ class MatchResolutionForm(MatchRevisionForm):
     def __init__(self, *args, instance, **kwargs):
         initial = {
             "action": "reopen" if instance.is_resolved else "remove",
-            "revision": resource_revision(instance.resource, [instance]),
+            "revision": instance.revision,
         }
         initial.update(kwargs.pop("initial", {}))
         super().__init__(*args, initial=initial, **kwargs)

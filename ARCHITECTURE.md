@@ -8,7 +8,7 @@ A single Django project and a single business application, `oblivio`, with Djang
 
 For now, use Django's native development server (`runserver`) on loopback with local SQLite. Keep manage.py, configuration, the business application, templates, static assets and documentation at the repository root. Scheduled checks use Django management commands and Cron from 0.3. No queue/broker, separate business apps, API framework, headless browser or OCR engine.
 
-Prefer normal Django models, custom QuerySets, ModelForms and class-based views. Put simple state predicates and invariants on domain objects; use focused services for operations spanning multiple objects. Avoid generic repositories over Django ORM and implicit signals for critical state changes. All mutation entry points, including administration and commands, must enforce domain invariants. Use short atomic transactions; model validation alone is not automatically executed by `save()`.
+Prefer normal Django models, custom QuerySets, ModelForms and class-based views. Keep invariants and transactional operations on the models that own them. Avoid generic repositories over Django ORM and implicit signals for critical state changes. All mutation entry points, including administration and commands, must enforce domain invariants. Use short atomic transactions; model validation alone is not automatically executed by `save()`.
 
 ## 2. Data model
 
@@ -95,7 +95,7 @@ erDiagram
 ### Integrity and lifecycle
 
 - UniqueConstraint(Resource.profile, Resource.url) and UniqueConstraint(Match.resource, Match.attribute). Canonicalize conservatively: lowercase scheme and host, IDNA hostname, remove default port and fragment, normalize empty path to slash. Preserve path, query and HTTP/HTTPS distinction. Reject non-HTTP(S), userinfo, control characters and ambiguous URLs.
-- Match, attribute, resource and any linked case must share a profile. Case/organization ownership must agree. Apply cross-table checks in services/forms/admin; simple database CheckConstraints cannot enforce joined ownership.
+- Match, attribute, resource and any linked case must share a profile. Case/organization ownership must agree. Apply cross-table checks in models/forms/admin; simple database CheckConstraints cannot enforce joined ownership.
 - Require non-empty attribute values and disallow duplicate normalized values of the same kind within a profile. Validate NFKC, casefold and collapsed whitespace equivalence in the model validation used by application and admin forms; use a database uniqueness constraint for exact duplicates. Do not store a duplicate normalized value or copy attributes onto matches. Protect referenced type/value against in-place edits.
 - Match validation status is DISCOVERED, CONFIRMED_POSITIVE or CONFIRMED_NEGATIVE. A CheckConstraint permits non-null resolved_at only for CONFIRMED_POSITIVE. Derive Match.is_resolved and Case.status from resolved_at. In 0.2+, reevaluate case eligibility after any relevant match mutation, including deletion and detachment. Clear stale resolution and record an Event in the same transaction.
 - Profile ownership cannot be changed through normal UI. Up to 0.4, resolve the sole profile server-side; provision exactly one through supported operations, and fail closed on ambiguous existing profiles. From 0.5, validate the session's current profile against the authenticated user on every request.
@@ -108,7 +108,7 @@ Use LoginRequiredMixin and owner/profile-scoped querysets for every business vie
 
 ### Match writes
 
-The resource editor binds a Resource ModelForm and a bounded Django inline formset. Only existing rows are editable. New associations come from the attribute selection. Validate the ordered row IDs against the scoped queryset before passing cleaned changes to a single transactional service.
+The resource editor binds a Resource ModelForm and a bounded Django inline formset. Only existing rows are editable. New associations come from the attribute selection. Validate the ordered row IDs against the scoped queryset before passing cleaned changes to the atomic `Resource.update_matches()` method.
 
 Scope all reads to the current profile. Recheck ownership, selected IDs, allowed transitions and opaque revisions inside the write transaction. Derive revisions from the current resource and ordered match state. Confirm removals explicitly. Reject stale or inconsistent edits without partial writes. Preserve existing notes when appending timestamped resolution actions. See F02 in SPECIFICATIONS.md for behavior.
 

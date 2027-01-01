@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import UpdateView
 
-from oblivio.models import Match, ProfileAttribute
+from oblivio.models import Match, MatchQuerySet, ProfileAttribute, Resource
 
 from .helpers import create_owner, editor_payload
 
@@ -241,9 +241,9 @@ class ResourceEditTests(TestCase):
         self.assertEqual(self.resource.matches.count(), 3)
 
     def test_database_lock_is_retryable_but_other_database_errors_propagate(self):
-        with patch("oblivio.forms.update_resource_matches", side_effect=OperationalError("database is locked")):
+        with patch.object(Resource, "update_matches", side_effect=OperationalError("database is locked")):
             self.assertContains(self.client.post(self.url, self.payload()), "The database is busy")
-        with patch("oblivio.forms.update_resource_matches", side_effect=OperationalError("unexpected")):
+        with patch.object(Resource, "update_matches", side_effect=OperationalError("unexpected")):
             with self.assertRaises(OperationalError):
                 self.client.post(self.url, self.payload())
         self.assert_original()
@@ -253,7 +253,7 @@ class ResourceEditTests(TestCase):
             url="https://new.example/", attributes=[self.phone.pk, self.alias.pk],
             confirm_removals="on", overrides={"matches-1-notes": "Changed"},
         )
-        with patch.object(Match.objects, "create", side_effect=IntegrityError("synthetic")):
+        with patch.object(MatchQuerySet, "create", side_effect=IntegrityError("synthetic")):
             response = self.client.post(self.url, data)
         self.assertContains(response, "No changes were made.")
         self.assert_original()

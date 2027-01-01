@@ -20,10 +20,6 @@ from .forms import (
 )
 from .mixins import FormPageMixin
 from .models import Match, Profile, ProfileAttribute
-from .services import (
-    confirm_discovered_match, create_matches, delete_match, resource_revision,
-    update_match_resolution,
-)
 from .tables import MatchTable, ProfileAttributeTable
 
 
@@ -189,8 +185,8 @@ class MatchValidationView(MatchQuerySetMixin, SingleObjectMixin, View):
         form = MatchQuickValidationForm(request.POST)
         if form.is_valid():
             try:
-                confirm_discovered_match(
-                    profile=self.profile, match_id=match.pk,
+                match.confirm(
+                    profile=self.profile,
                     revision=form.cleaned_data["revision"], status=form.cleaned_data["validation_status"],
                 )
             except ValidationError as error:
@@ -270,7 +266,7 @@ class MatchResolutionView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, Up
         return "Reopen" if self.object.is_resolved else "Mark removed"
 
     def save_matches(self, form):
-        update_match_resolution(profile=self.profile, match_id=self.object.pk, **form.cleaned_data)
+        self.object.update_resolution(profile=self.profile, **form.cleaned_data)
         messages.success(self.request, "Match resolution updated.")
         return redirect(self.get_success_url())
 
@@ -281,9 +277,7 @@ class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, Delete
     success_url = reverse_lazy("oblivio:match-list")
 
     def get_initial(self):
-        return super().get_initial() | {
-            "revision": resource_revision(self.object.resource, [self.object])
-        }
+        return super().get_initial() | {"revision": self.object.revision}
 
     def confirmation_text(self):
         return (
@@ -293,7 +287,7 @@ class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, Delete
         )
 
     def save_matches(self, form):
-        delete_match(profile=self.profile, match_id=self.object.pk, **form.cleaned_data)
+        self.object.delete_reviewed(profile=self.profile, **form.cleaned_data)
         messages.success(self.request, "Match deleted.")
         return redirect(self.success_url)
 
@@ -336,6 +330,6 @@ class MatchCreateView(MatchWriteMixin, ProfileAccessMixin, FormPageMixin, FormVi
     def save_matches(self, form):
         if self.profile is None:
             raise ValidationError("Create your profile before adding matches.")
-        created, existing = create_matches(profile=self.profile, **form.cleaned_data)
+        created, existing = self.profile.create_matches(**form.cleaned_data)
         self.success_message = f"Matches created: {created}. Already existing: {existing}."
         return super().save_matches(form)
