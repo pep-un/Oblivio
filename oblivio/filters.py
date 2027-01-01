@@ -34,15 +34,12 @@ class MatchFilter(InventoryFilter):
     )
 
     def filter_site(self, queryset, name, value):
-        # Resource.hostname is derived from the canonical URL, not a database field.
-        # Match only the hostname, excluding ports, paths, queries and fragments.
+        # Canonical URLs have no credentials. Stop before a port or the end of an IPv6 literal.
         if re.search(r"[/\?#@\[\]\s]", value):
             return queryset.none()
-        literal = re.escape(value)
-        hostname = rf"[^:/?#@\[\]]*{literal}[^:/?#@\[\]]*"
-        ipv6 = rf"\[[0-9a-f:.]*{literal}[0-9a-f:.]*\]"
-        host = ipv6 if ":" in value else rf"(?:{hostname}|{ipv6})"
-        return queryset.filter(resource__url__iregex=rf"^https?://{host}(?::[0-9]+)?(?:[/?#]|$)")
+        ipv6 = r"\[[0-9a-f:.]*"
+        prefix = ipv6 if ":" in value else rf"(?:[^:/?#@\[\]]*|{ipv6})"
+        return queryset.filter(resource__url__iregex=rf"^https?://{prefix}{re.escape(value)}")
 
     def filter_removal(self, queryset, name, value):
         positive = Match.ValidationStatus.CONFIRMED_POSITIVE
