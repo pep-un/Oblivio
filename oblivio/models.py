@@ -230,9 +230,6 @@ class Resource(TimestampedModel):
         retained = {m.pk: m for m in existing if m.attribute_id in selected}
         if removed and not confirm_removals:
             raise ValidationError({"confirm_removals": "Confirm the permanent deletion of unchecked matches."})
-        if profile.resources.filter(url=canonical_url).exclude(pk=self.pk).exists():
-            raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
-
         bulk_targets = retained.keys() if bulk_all else {pk for pk, row in rows.items() if row["bulk_selected"]}
         if not bulk_status and (bulk_targets or bulk_all):
             raise ValidationError("Choose a bulk validation status or clear the bulk selection.")
@@ -241,19 +238,22 @@ class Resource(TimestampedModel):
 
         url_changed = self.url != canonical_url
         if url_changed:
+            if profile.resources.filter(url=canonical_url).exclude(pk=self.pk).exists():
+                raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
             self.url = canonical_url
             self.save(update_fields=["url", "updated_at"])
 
         changed = []
-        for match in retained.values():
-            row = rows.get(match.pk, {})
+        targets = retained if url_changed or bulk_all else retained.keys() & rows.keys()
+        for pk in targets:
+            match = retained[pk]
+            row = rows.get(pk, {})
             requested_status = row.get("validation_status", match.validation_status)
-            if match.pk in bulk_targets:
-                requested_status = bulk_status
-            elif url_changed and requested_status == match.validation_status:
+            if url_changed and requested_status == match.validation_status:
                 # An unchanged form value is not a new verification of a new URL.
                 requested_status = Match.ValidationStatus.DISCOVERED
-            validated = match.apply_validation(requested_status, identity_changed=url_changed)
+            status = bulk_status if pk in bulk_targets else requested_status
+            validated = match.apply_validation(status, identity_changed=url_changed)
             notes = row.get("notes", match.notes)
             if validated or match.notes != notes:
                 match.notes = notes
@@ -264,8 +264,7 @@ class Resource(TimestampedModel):
 
         if removed:
             self.matches.filter(attribute_id__in=removed).delete()
-        added = self._add_matches(selected - existing_ids)
-        return added, len(removed), len(changed)
+        return self._add_matches(selected - existing_ids), len(removed), len(changed)
 
 
 class MatchQuerySet(models.QuerySet):
