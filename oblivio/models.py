@@ -152,12 +152,13 @@ class Resource(models.Model):
     def hostname(self):
         return urlsplit(self.url).hostname
 
-    def clean(self):
-        super().clean()
+    def clean_fields(self, exclude=None):
         try:
-            self.url = self.canonicalize_url(self.url)
+            if "url" not in (exclude or ()):
+                self.url = self.canonicalize_url(self.url)
         except ValidationError as error:
             raise ValidationError({"url": error}) from None
+        super().clean_fields(exclude=exclude)
 
     def __str__(self):
         return self.hostname or "Resource"
@@ -202,7 +203,6 @@ class Resource(models.Model):
         except (ValueError, UnicodeError, ValidationError):
             raise ValidationError(error) from None
         return result
-
 
     def revision(self, matches, visible=()) -> str:
         """An opaque revision for rejecting stale multi-record edits."""

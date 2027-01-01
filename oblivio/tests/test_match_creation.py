@@ -158,6 +158,16 @@ class MatchCreationTests(TestCase):
         client.get(self.url, {"url": "https://example.org", "attributes": self.ids})
         self.assert_empty()
 
+    def test_form_normalizes_once_and_keeps_the_scheme_mandatory(self):
+        for url in ("example.org", " https://example.org", "ftp://example.org"):
+            form = MatchCreateForm({"url": url, "attributes": self.ids}, profile=self.profile)
+            self.assertIn("url", form.errors)
+        with patch.object(Resource, "canonicalize_url", wraps=Resource.canonicalize_url) as normalize:
+            form = MatchCreateForm({"url": "https://BÜCHER.example", "attributes": self.ids}, profile=self.profile)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(form.instance.url, "https://xn--bcher-kva.example/")
+            normalize.assert_called_once()
+
     def test_profile_rechecks_a_stale_bound_form(self):
         form = MatchCreateForm({"url": "https://example.org", "attributes": self.ids}, profile=self.profile)
         self.assertTrue(form.is_valid())

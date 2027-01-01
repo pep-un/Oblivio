@@ -34,9 +34,6 @@ class ResourceMatchForm(forms.ModelForm):
         label="Personal data", help_text="Select every attribute exposed at this URL.",
     )
 
-    def clean_url(self):
-        return Resource.canonicalize_url(self.cleaned_data["url"])
-
 
 class MatchCreateForm(ResourceMatchForm):
     notes = forms.CharField(
