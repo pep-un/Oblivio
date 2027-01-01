@@ -128,7 +128,7 @@ erDiagram
 
 ## 3. Request handling
 
-Use LoginRequiredMixin and owner/profile-scoped querysets for every business view. Filter foreign-key choices on both GET and POST; reject tampered data rather than filtering it silently. Return 404 for direct requests to another user's objects. Use POST/CSRF for mutations.
+Use LoginRequiredMixin and owner/profile-scoped querysets for every business view. OwnerScopedQuerySetMixin in oblivio.mixins requires an explicit owner-ID lookup on each object view and filters against the authenticated user’s primary key. Filter foreign-key choices on both GET and POST; reject tampered data rather than filtering it silently. Return 404 for direct requests to another user's objects. Use POST/CSRF for mutations.
 
 ### Manual add-match contract
 

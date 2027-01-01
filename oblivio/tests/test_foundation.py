@@ -28,8 +28,13 @@ class ModelTests(TestCase):
 
 
 @override_settings(OBLIVIO_SOURCE_URL="https://example.org/source")
-class FoundationViewTests(SimpleTestCase):
+class FoundationViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(username="foundation-test")
+
     def test_page_and_local_stylesheet(self):
+        self.client.force_login(self.user)
         response = self.client.get(reverse("oblivio:foundation"))
         self.assertContains(response, "Corresponding source code")
         self.assertContains(response, "https://example.org/source")
