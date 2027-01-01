@@ -9,7 +9,8 @@
 {% block notice %}{% endblock %}
 <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %}>
   {% csrf_token %}
-  {% if confirmation_text or view.delete_label %}
+  {% firstof confirmation_text view.delete_label as destructive %}
+  {% if destructive %}
     {% bootstrap_form_errors form type="non_fields" %}
     {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
   {% elif form.label or form.attributes %}
@@ -20,7 +21,6 @@
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   {% firstof view.cancel_url object.get_absolute_url as cancel_url %}
   {% firstof submit_label view.delete_label view.submit_label as label %}
-  {% firstof confirmation_text view.delete_label as destructive %}
-  {% include "widgets/form_actions.html" with destructive=destructive cancel_url=cancel_url label=label only %}
+  {% include "widgets/form_actions.html" %}
 </form>
 {% endblock %}
