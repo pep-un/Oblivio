@@ -286,12 +286,41 @@ class MatchDetailView(MatchQuerySetMixin, DetailView):
     context_object_name = "match"
 
     def get_context_data(self, **kwargs):
+        resource = self.object.resource
+        matches = list(self.get_queryset().filter(resource=resource).order_by("pk"))
         return super().get_context_data(
             content_template="pages/match_detail.html",
-            page_title="Match details",
+            page_title="Resource details",
+            page_wide=True,
             page_compact=True,
-            revision=(resource_revision(self.object.resource, [self.object])
-                      if self.object.validation_status == Match.ValidationStatus.DISCOVERED else ""),
+            resource=resource,
+            resource_matches=matches,
+            **kwargs,
+        )
+
+
+class ResourceDetailView(OwnerScopedQuerySetMixin, DetailView):
+    model = Resource
+    owner_lookup = "profile__owner_id"
+    template_name = "main.html"
+    context_object_name = "resource"
+
+    def get_queryset(self):
+        profile = require_current_profile(self.request.user)
+        return super().get_queryset().filter(profile=profile)
+
+    def get_context_data(self, **kwargs):
+        resource = self.object
+        matches = list(
+            resource.matches.filter(attribute__profile=resource.profile)
+            .select_related("attribute").order_by("pk")
+        )
+        return super().get_context_data(
+            content_template="pages/match_detail.html",
+            page_title="Resource details",
+            page_wide=True,
+            page_compact=True,
+            resource_matches=matches,
             **kwargs,
         )
 
