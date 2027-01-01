@@ -11,6 +11,7 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 - **Deliverables:** Settings, first migration, dependencies, Dockerfile, Compose configuration, environment example, startup documentation.
 - **Acceptance:** Fresh database migrates; non-root container starts with persistent SQLite and locally served assets; configuration rejects missing production secrets; application source link is available; no future-release model is created.
 - **Verification:** Fresh installation, restart persistence, Django system and deployment checks, dependency review, migration consistency.
+- **Status:** Implemented; pending Docker execution and review. Fresh migrations, 10 Django tests, local production-mode Gunicorn/static serving and restart persistence verified. Deployment checks report only the documented host-specific HSTS subdomain/preload warnings. Run the isolated Docker smoke test before marking this item done.
 
 ### [ ] OB-02 — Authentication and account isolation
 

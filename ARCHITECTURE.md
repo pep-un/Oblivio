@@ -6,7 +6,7 @@ This document defines technical boundaries and persistence. Functional behavior 
 
 A single Django project and a single business application, `oblivio`, with Django 5.2 LTS (latest security patch), Python 3.12+, SQLite, Django ORM, Auth, Admin, Forms and Templates. Bootstrap 5 CSS is served locally. Render standard HTML on the server, with ordinary form submissions and redirects; no client-side framework or JavaScript dependency. Use English source names, documentation and initial UI strings, with Django translation facilities where appropriate.
 
-Docker Compose runs Gunicorn and Django with a persistent local volume. Use Django management commands and host Cron for scheduled work. No additional application server, queue/broker, separate business apps, API framework, headless browser or OCR engine.
+Docker Compose runs Gunicorn and Django with a persistent local volume. WhiteNoise serves collected static assets without a second HTTP service. Use Django management commands and host Cron for scheduled work. No additional application server, queue/broker, separate business apps, API framework, headless browser or OCR engine.
 
 Suggested code layout (create modules when their functionality is implemented):
 
