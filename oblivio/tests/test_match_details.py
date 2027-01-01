@@ -52,11 +52,9 @@ class MatchDetailsTests(InventoryTests):
         self.assertIsInstance(response.context["view"], DetailView)
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/match_detail.html")
-        for value in ("https://own.example/&lt;script&gt;test&lt;/script&gt;", "Email",
-                      "personal@example.invalid", "Work", "Confirmed positive", "Removed",
-                      "&lt;b&gt;Original note&lt;/b&gt;", "Next line", self.edit_url,
-                      route("match-list")):
-            self.assertContains(response, value)
+        self.assertShows(response, "https://own.example/&lt;script&gt;test&lt;/script&gt;", "Email",
+                         "personal@example.invalid", "Work", "Confirmed positive", "Removed",
+                         "&lt;b&gt;Original note&lt;/b&gt;", "Next line", self.edit_url, route("match-list"))
         self.assertHides(response, "<script>test</script>", "<b>Original note</b>", "Foreign note",
             self.foreign_attribute.value)
         self.assertEqual(self.client.post(self.detail_url, {"notes": "Changed"}).status_code, 405)
@@ -68,7 +66,7 @@ class MatchDetailsTests(InventoryTests):
             resource=self.resource, attribute=self.profile.attributes.create(kind="alias", value="Sibling"))
         resource_url = route("resource-detail", self.resource.pk)
         response = self.client.get(resource_url)
-        self.assertContains(response, "Sibling")
+        self.assertShows(response, "Sibling", 'name="detail" value="resource"')
         self.assertNotContains(response, 'aria-current="location"')
         selected = self.client.get(route("match-detail", sibling.pk))
         self.assertContains(selected, 'aria-current="location"', count=1)
@@ -76,8 +74,11 @@ class MatchDetailsTests(InventoryTests):
         self.assertContains(selected, "personal@example.invalid")
         for page in (response, selected):
             self.assertContains(page, 'name="revision"', count=1)
-        foreign = route("resource-detail", self.foreign_resource.pk)
-        self.assertEqual(self.client.get(foreign).status_code, 404)
+        result = self.client.post(route("match-validation", sibling.pk) + "?page=2", {
+            "detail": "resource", "revision": sibling.revision, "validation_status": "confirmed_positive",
+        })
+        self.assertRedirects(result, resource_url + "?page=2")
+        self.assertEqual(self.client.get(route("resource-detail", self.foreign_resource.pk)).status_code, 404)
 
     def test_previous_match_edit_url_redirects_to_shared_resource_editor(self):
         self.assertRedirects(self.client.get(route("match-edit", self.match.pk)), self.edit_url)

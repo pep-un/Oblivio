@@ -110,28 +110,27 @@ class MatchListView(MatchQuerySetMixin, SingleTableMixin, FilterView):
     template_name = "pages/matches.html"
     filterset_class = MatchFilter
     table_class = MatchTable
+    extra_context = {"source_url": lambda: settings.OBLIVIO_SOURCE_URL}
 
     def get_table_kwargs(self):
         return {"empty_text": "No matches match these filters."} if self.filterset.has_filters else {}
 
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(source_url=settings.OBLIVIO_SOURCE_URL, **kwargs)
-
 
 class ResourceDetailView(ProfileAccessMixin, DetailView):
     template_name = "pages/match_detail.html"
-    by_match = False
+    by_match = edit = False
 
-    def get_object(self, queryset=None):
-        if self.by_match:
-            return get_object_or_404(Match.objects.for_profile(self.profile), pk=self.kwargs["pk"]).resource
-        return get_object_or_404(self.profile.resources, pk=self.kwargs["pk"])
-
-    def get_context_data(self, **kwargs):
-        selected = self.kwargs["pk"] if self.by_match else None
+    def get(self, request, pk):
+        selected = pk if self.by_match else None
+        if selected is not None:
+            self.object = get_object_or_404(Match.objects.for_profile(self.profile), pk=pk).resource
+            if self.edit:
+                return redirect("oblivio:resource-edit", self.object.pk)
+        else:
+            self.object = get_object_or_404(self.profile.resources, pk=pk)
         matches = self.object.matches.for_profile(self.profile).alias(chosen=Q(pk=selected)).order_by("-chosen", "pk")
         page = Paginator(matches, 50).get_page(self.request.GET.get("page"))
-        return super().get_context_data(resource_matches=page, page=page, selected_id=selected, **kwargs)
+        return self.render_to_response(self.get_context_data(resource_matches=page, page=page, selected_id=selected))
 
 
 class MatchWriteMixin(FormPageMixin):
@@ -168,6 +167,12 @@ class MatchValidationView(MatchWriteMixin, MatchQuerySetMixin, UpdateView):
 
     def get_success_url(self):
         params = self.request.GET
+        origin = self.request.POST.get("detail")
+        if origin:
+            page = {"page": params["page"]} if "page" in params else {}
+            if origin.isascii() and origin.isdecimal() and len(origin) <= 18:
+                return reverse("oblivio:match-detail", args=[origin], query=page)
+            return reverse("oblivio:resource-detail", args=[self.object.resource_id], query=page)
         query = {key: params[key] for key in (*MatchFilter.base_filters, "page") if key in params}
         return reverse("oblivio:match-list", query=query)
 
@@ -204,14 +209,6 @@ class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, DeleteView):
     def save_matches(self, form):
         self.object.delete_reviewed(profile=self.profile, **form.cleaned_data)
         return "Match deleted."
-
-
-class MatchEditRedirectView(MatchQuerySetMixin, RedirectView):
-    http_method_names = ["get", "head", "options"]
-
-    def get_redirect_url(self, pk):
-        match = get_object_or_404(self.get_queryset(), pk=pk)
-        return reverse("oblivio:resource-edit", args=[match.resource_id])
 
 
 class ResourceEditView(MatchWriteMixin, ProfileAccessMixin, UpdateView):
