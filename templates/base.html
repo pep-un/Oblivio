@@ -13,7 +13,11 @@
       <nav class="container d-flex flex-wrap align-items-center gap-3 py-3" aria-label="Main navigation">
         <a class="navbar-brand fw-semibold me-auto" href="{% url 'oblivio:foundation' %}">Oblivio</a>
         <details class="position-relative ms-auto">
-          <summary class="btn btn-outline-secondary btn-sm dropdown-toggle">{{ user.get_username }}</summary>
+          <summary class="d-flex align-items-center gap-2 rounded focus-ring" style="cursor: pointer">
+            <span class="rounded-circle bg-primary-subtle text-primary-emphasis d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0" style="width: 2rem; height: 2rem" aria-hidden="true">{{ user.get_username|slice:":1"|upper }}</span>
+            <span class="small fw-medium text-truncate" style="max-width: 10rem">{{ user.get_username }}</span>
+            <img src="{% static 'vendor/bootstrap-icons/chevron-down.svg' %}" width="12" height="12" alt="" class="flex-shrink-0">
+          </summary>
           <div class="dropdown-menu d-block position-absolute end-0 mt-1">
             <a class="dropdown-item" href="{% url 'oblivio:profile' %}">Profile</a>
             {% if user.is_staff %}

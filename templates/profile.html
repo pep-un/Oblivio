@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Profile | Oblivio{% endblock %}
 {% block main_spacing %}py-4{% endblock %}
@@ -6,24 +7,17 @@
 {% block content_width %}72rem{% endblock %}
 
 {% block content %}
-  <h1 class="h3 mb-3">{% if profile %}Profile{% else %}Create your profile{% endif %}</h1>
-  <form method="post" class="mb-4">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <div class="d-flex flex-wrap align-items-end gap-2">
-      <div>
-        <label class="form-label mb-1" for="{{ form.display_name.id_for_label }}">{{ form.display_name.label }}</label>
-        {{ form.display_name }}
-        {{ form.display_name.errors }}
-      </div>
-      <button class="btn btn-primary btn-sm" type="submit">{% if profile %}Save{% else %}Create profile{% endif %}</button>
-    </div>
-  </form>
-
   {% if profile %}
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+      <h1 class="h3 mb-0 text-break">Profile {{ profile.display_name }}</h1>
+      <a class="btn btn-outline-secondary btn-sm" href="{% url 'oblivio:profile-edit' %}">
+        <img src="{% static 'vendor/bootstrap-icons/pencil.svg' %}" width="16" height="16" alt=""> Edit name
+      </a>
+    </div>
+
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
       <h2 class="h5 mb-0">Personal information</h2>
-      <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:attribute-create' %}">Add attribute</a>
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:attribute-create' %}"><img src="{% static 'vendor/bootstrap-icons/plus-lg.svg' %}" width="16" height="16" alt=""> Add attribute</a>
     </div>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle">
@@ -42,8 +36,8 @@
               <td class="text-break">{{ attribute.value }}</td>
               <td>{% if attribute.active %}Active{% else %}<span class="text-secondary">Inactive</span>{% endif %}</td>
               <td class="text-end text-nowrap">
-                <a class="btn btn-sm btn-link px-2" href="{% url 'oblivio:attribute-edit' attribute.pk %}">Edit</a>
-                <a class="btn btn-sm btn-link text-danger px-2" href="{% url 'oblivio:attribute-delete' attribute.pk %}">Delete</a>
+                <a class="btn btn-sm btn-light border" href="{% url 'oblivio:attribute-edit' attribute.pk %}" aria-label="Edit {{ attribute.get_kind_display }}" title="Edit"><img src="{% static 'vendor/bootstrap-icons/pencil.svg' %}" width="16" height="16" alt=""></a>
+                <a class="btn btn-sm btn-light border" href="{% url 'oblivio:attribute-delete' attribute.pk %}" aria-label="Delete {{ attribute.get_kind_display }}" title="Delete"><img src="{% static 'vendor/bootstrap-icons/trash.svg' %}" width="16" height="16" alt=""></a>
               </td>
             </tr>
           {% empty %}
@@ -52,6 +46,13 @@
         </tbody>
       </table>
     </div>
-    <a class="btn btn-outline-danger btn-sm mt-2" href="{% url 'oblivio:profile-delete' %}">Delete profile</a>
+    <a class="btn btn-outline-danger btn-sm mt-2" href="{% url 'oblivio:profile-delete' %}"><img src="{% static 'vendor/bootstrap-icons/trash.svg' %}" width="16" height="16" alt=""> Delete profile</a>
+  {% else %}
+    <h1 class="h3 mb-3">Create your profile</h1>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button class="btn btn-primary btn-sm" type="submit">Create profile</button>
+    </form>
   {% endif %}
 {% endblock %}

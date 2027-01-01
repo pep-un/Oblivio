@@ -4,7 +4,7 @@ This document defines technical boundaries and persistence. Functional behavior 
 
 ## 1. Application structure
 
-A single Django project and a single business application, `oblivio`, with Django 5.2 LTS (latest security patch), Python 3.12+, SQLite, Django ORM, Auth, Admin, Forms and Templates. Bootstrap 5 CSS is served locally. Render standard HTML on the server, with ordinary form submissions and redirects; no client-side framework or JavaScript dependency. Use English source names, documentation and initial UI strings, with Django translation facilities where appropriate.
+A single Django project and a single business application, `oblivio`, with Django 5.2 LTS (latest security patch), Python 3.12+, SQLite, Django ORM, Auth, Admin, Forms and Templates. Bootstrap 5 CSS and a subset of Bootstrap Icons 1.13.1 SVG assets are served locally. Retain the upstream MIT license in the vendor directory; no icon font or CDN is needed. Render standard HTML on the server, with ordinary form submissions and redirects; no client-side framework or JavaScript dependency. Use English source names, documentation and initial UI strings, with Django translation facilities where appropriate.
 
 For now, use Django's native development server (`runserver`) on loopback with local SQLite. Keep manage.py, configuration, the business application, templates, static assets and documentation at the repository root. Scheduled checks use Django management commands and Cron from 0.3. No queue/broker, separate business apps, API framework, headless browser or OCR engine.
 

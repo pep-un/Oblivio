@@ -45,6 +45,10 @@ class FoundationViewTests(TestCase):
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertIsNotNone(finders.find("vendor/bootstrap/bootstrap.min.css"))
 
+    def test_local_bootstrap_icons_and_license(self):
+        for name in ("pencil.svg", "trash.svg", "plus-lg.svg", "chevron-down.svg", "LICENSE"):
+            self.assertIsNotNone(finders.find(f"vendor/bootstrap-icons/{name}"))
+
     def test_invalid_host_is_rejected(self):
         response = self.client.get("/", HTTP_HOST="invalid.example")
         self.assertEqual(response.status_code, 400)

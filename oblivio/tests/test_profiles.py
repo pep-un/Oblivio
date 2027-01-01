@@ -35,17 +35,57 @@ class ProfileTests(TestCase):
         self.assertEqual(profile.display_name, "My profile")
         self.assertFalse(profile.attributes.exists())
 
-    def test_server_sets_owner_and_repeated_post_updates_single_profile(self):
+    def test_server_sets_owner_and_edit_uses_separate_route(self):
         url = reverse("oblivio:profile")
-        self.client.post(url, {"display_name": "My profile", "owner": self.bob.pk})
         self.assertRedirects(
-            self.client.post(url, {"display_name": "Updated", "owner": self.bob.pk}),
+            self.client.post(url, {"display_name": "My profile", "owner": self.bob.pk}), url
+        )
+        self.assertEqual(self.client.post(url, {"display_name": "Unexpected"}).status_code, 405)
+        self.assertEqual(Profile.objects.get(owner=self.alice).display_name, "My profile")
+        self.assertRedirects(
+            self.client.post(reverse("oblivio:profile-edit"), {
+                "display_name": "Updated", "owner": self.bob.pk, "profile": self.bob_profile.pk,
+            }),
             url,
         )
         self.assertEqual(Profile.objects.filter(owner=self.alice).count(), 1)
         self.assertEqual(Profile.objects.get(owner=self.alice).display_name, "Updated")
         self.bob_profile.refresh_from_db()
         self.assertEqual(self.bob_profile.display_name, "Other person")
+
+    def test_existing_profile_is_read_only_with_separate_edit_form(self):
+        Profile.objects.create(owner=self.alice, display_name="My profile")
+        response = self.client.get(reverse("oblivio:profile"))
+        self.assertContains(response, '<h1 class="h3 mb-0 text-break">Profile My profile</h1>', html=True)
+        self.assertNotContains(response, 'name="display_name"')
+        self.assertContains(response, reverse("oblivio:profile-edit"))
+        edit = self.client.get(reverse("oblivio:profile-edit"))
+        self.assertContains(edit, 'name="display_name"')
+        self.assertNotContains(edit, "<table")
+        self.assertContains(edit, "My profile")
+
+    def test_edit_requires_existing_profile_and_valid_name(self):
+        url = reverse("oblivio:profile-edit")
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {"display_name": "New"}).status_code, 404)
+        profile = Profile.objects.create(owner=self.alice, display_name="My profile")
+        response = self.client.post(url, {"display_name": "   "})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("display_name", response.context["form"].errors)
+        profile.refresh_from_db()
+        self.assertEqual(profile.display_name, "My profile")
+
+    def test_edit_enforces_csrf(self):
+        Profile.objects.create(owner=self.alice, display_name="My profile")
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.alice)
+        url = reverse("oblivio:profile-edit")
+        self.assertEqual(client.post(url, {"display_name": "Changed"}).status_code, 403)
+        client.get(url)
+        self.assertRedirects(client.post(url, {
+            "display_name": "Changed", "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+        }), reverse("oblivio:profile"))
+        self.assertEqual(Profile.objects.get(owner=self.alice).display_name, "Changed")
 
     def test_invalid_display_name_does_not_create_profile(self):
         response = self.client.post(reverse("oblivio:profile"), {"display_name": "   "})
@@ -67,6 +107,8 @@ class ProfileTests(TestCase):
         for method, url in (
             ("get", reverse("oblivio:profile")),
             ("post", reverse("oblivio:profile")),
+            ("get", reverse("oblivio:profile-edit")),
+            ("post", reverse("oblivio:profile-edit")),
             ("get", reverse("oblivio:attribute-create")),
             ("post", reverse("oblivio:profile-delete")),
         ):
@@ -93,7 +135,7 @@ class ProfileTests(TestCase):
 
     def test_anonymous_profile_and_attribute_access_redirects(self):
         self.client.logout()
-        for url in (reverse("oblivio:profile"), reverse("oblivio:profile-delete"),
+        for url in (reverse("oblivio:profile"), reverse("oblivio:profile-edit"), reverse("oblivio:profile-delete"),
                     reverse("oblivio:attribute-create")):
             with self.subTest(url=url):
                 self.assertRedirects(self.client.get(url), reverse("login") + "?next=" + url)
@@ -223,6 +265,10 @@ class AttributeTests(TestCase):
         self.assertContains(response, reverse("oblivio:attribute-edit", args=[self.own.pk]))
         self.assertContains(response, reverse("oblivio:attribute-delete", args=[self.own.pk]))
         self.assertNotContains(response, self.foreign.value)
+        self.assertContains(response, 'aria-label="Edit City"')
+        self.assertContains(response, 'aria-label="Delete City"')
+        for icon in ("pencil", "trash", "plus-lg"):
+            self.assertContains(response, f"/static/vendor/bootstrap-icons/{icon}.svg")
 
     def test_attribute_fields_have_no_optional_label(self):
         response = self.client.get(reverse("oblivio:attribute-create"))

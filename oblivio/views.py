@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.urls import reverse_lazy
 from django.utils.functional import cached_property
 from django.views.generic import CreateView, DeleteView, FormView, TemplateView, UpdateView
@@ -49,7 +49,7 @@ class ProfileView(LoginRequiredMixin, FormView):
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs["instance"] = self.profile or Profile(owner=self.request.user)
+        kwargs["instance"] = Profile(owner=self.request.user)
         return kwargs
 
     def get_context_data(self, **kwargs):
@@ -57,11 +57,24 @@ class ProfileView(LoginRequiredMixin, FormView):
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
+        if self.profile is not None:
+            return HttpResponseNotAllowed(["GET", "HEAD", "OPTIONS"])
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
         form.save()
         return super().form_valid(form)
+
+
+class ProfileUpdateView(LoginRequiredMixin, UpdateView):
+    http_method_names = ["get", "post", "head", "options"]
+    model = Profile
+    form_class = ProfileForm
+    template_name = "profile_form.html"
+    success_url = reverse_lazy("oblivio:profile")
+
+    def get_object(self, queryset=None):
+        return require_current_profile(self.request.user)
 
 
 class ProfileDeleteView(LoginRequiredMixin, DeleteView):
