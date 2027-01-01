@@ -2,18 +2,28 @@ from django.urls import path
 
 from .views import (
     FoundationView,
+    MatchCreateView,
+    MatchDetailView,
+    MatchListView,
+    MatchEditRedirectView,
     ProfileAttributeCreateView,
     ProfileAttributeDeleteView,
     ProfileAttributeUpdateView,
     ProfileDeleteView,
     ProfileUpdateView,
     ProfileView,
+    ResourceEditView,
 )
 
 app_name = "oblivio"
 
 urlpatterns = [
     path("", FoundationView.as_view(), name="foundation"),
+    path("matches/", MatchListView.as_view(), name="match-list"),
+    path("matches/new/", MatchCreateView.as_view(), name="match-create"),
+    path("matches/<int:pk>/", MatchDetailView.as_view(), name="match-detail"),
+    path("matches/<int:pk>/edit/", MatchEditRedirectView.as_view(), name="match-edit"),
+    path("resources/<int:pk>/edit/", ResourceEditView.as_view(), name="resource-edit"),
     path("profile/", ProfileView.as_view(), name="profile"),
     path("profile/edit/", ProfileUpdateView.as_view(), name="profile-edit"),
     path("profile/delete/", ProfileDeleteView.as_view(), name="profile-delete"),

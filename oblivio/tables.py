@@ -3,7 +3,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import ProfileAttribute
+from .models import Match, ProfileAttribute
 
 
 class ProfileAttributeTable(tables.Table):
@@ -44,8 +44,61 @@ class ProfileAttributeTable(tables.Table):
         kind = record.get_kind_display()
         return render_to_string("widgets/row_actions.html", {
             "group_label": "Attribute actions",
-            "edit_url": reverse("oblivio:attribute-edit", args=[record.pk]),
-            "delete_url": reverse("oblivio:attribute-delete", args=[record.pk]),
-            "edit_label": f"Edit {kind}",
-            "delete_label": f"Delete {kind}",
+            "actions": [
+                {"url": reverse("oblivio:attribute-edit", args=[record.pk]),
+                 "label": f"Edit {kind}", "title": "Edit", "icon": "pencil"},
+                {"url": reverse("oblivio:attribute-delete", args=[record.pk]),
+                 "label": f"Delete {kind}", "title": "Delete", "icon": "trash"},
+            ],
+        })
+
+
+class MatchTable(tables.Table):
+    row_header = "url"
+    url = tables.Column(
+        accessor="resource__url", verbose_name="URL",
+        attrs={"td": {"class": "fw-normal text-break"}},
+    )
+    hostname = tables.Column(
+        accessor="resource__hostname", verbose_name="Site",
+        attrs={"td": {"class": "text-break"}},
+    )
+    attribute_type = tables.Column(
+        accessor="attribute__kind", verbose_name="Type",
+        attrs={"cell": {"class": "match-col-type text-nowrap"}},
+    )
+    validation_status = tables.Column(
+        verbose_name="Validation",
+        attrs={"cell": {"class": "match-col-validation text-nowrap"}},
+    )
+    removal = tables.Column(
+        verbose_name="Removal", empty_values=(),
+        attrs={"cell": {"class": "match-col-removal text-nowrap"}},
+    )
+    actions = tables.Column(
+        verbose_name="Actions", empty_values=(),
+        attrs={"th": {"class": "text-end"}, "td": {"class": "text-end text-nowrap"}},
+    )
+
+    class Meta:
+        model = Match
+        fields = ("url", "hostname", "attribute_type", "validation_status", "removal", "actions")
+        orderable = False
+        empty_text = "No matches yet."
+
+    def render_attribute_type(self, record):
+        return record.attribute.get_kind_display()
+
+    def render_removal(self, record):
+        return record.get_removal_display()
+
+    def render_actions(self, record):
+        return render_to_string("widgets/row_actions.html", {
+            "group_label": "Match actions",
+            "actions": [
+                {"url": reverse("oblivio:match-detail", args=[record.pk]),
+                 "label": "View match details", "title": "Details", "icon": "eye"},
+                {"url": reverse("oblivio:resource-edit", args=[record.resource_id]),
+                 "label": "Edit matches at this URL", "title": "Edit", "icon": "pencil"},
+            ],
         })

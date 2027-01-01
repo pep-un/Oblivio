@@ -40,16 +40,16 @@ class AuthenticationTests(TestCase):
         response = self.client.post(
             reverse("login"), {"username": self.alice.username, "password": "synthetic-alice-password"}
         )
-        self.assertRedirects(response, reverse("oblivio:foundation"))
+        self.assertRedirects(response, reverse("oblivio:match-list"))
         self.assertEqual(self.client.session[SESSION_KEY], str(self.alice.pk))
-        response = self.client.get(reverse("oblivio:foundation"))
+        response = self.client.get(reverse("oblivio:foundation"), follow=True)
         self.assertContains(response, self.alice.username)
         self.assertNotContains(response, self.bob.username)
         self.assertNotContains(response, reverse("admin:index"))
 
     def test_user_navigation_contains_profile_and_post_logout_menu(self):
         self.client.force_login(self.alice)
-        response = self.client.get(reverse("oblivio:foundation"))
+        response = self.client.get(reverse("oblivio:foundation"), follow=True)
         body = response.content.decode()
         menu = body.split('<details ', 1)[1].split('</details>', 1)[0]
         self.assertIn(self.alice.username, menu)
@@ -84,7 +84,7 @@ class AuthenticationTests(TestCase):
                 "next": "https://example.invalid/elsewhere",
             },
         )
-        self.assertRedirects(response, reverse("oblivio:foundation"))
+        self.assertRedirects(response, reverse("oblivio:match-list"))
 
     def test_logout_requires_post_and_ends_the_session(self):
         self.client.force_login(self.alice)
@@ -104,7 +104,7 @@ class AuthenticationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(SESSION_KEY, client.session)
         self.assertEqual(client.post(reverse("logout")).status_code, 403)
-        client.get(reverse("oblivio:foundation"))
+        client.get(reverse("oblivio:foundation"), follow=True)
         token = client.cookies["csrftoken"].value
         response = client.post(reverse("logout"), {"csrfmiddlewaretoken": token})
         self.assertEqual(response.status_code, 302)
@@ -126,9 +126,9 @@ class AuthenticationTests(TestCase):
                 self.assertNotIn(SESSION_KEY, client.session)
 
         response = client.post(reverse("login"), credentials, HTTP_ORIGIN="http://testserver")
-        self.assertRedirects(response, reverse("oblivio:foundation"))
+        self.assertRedirects(response, reverse("oblivio:match-list"))
         self.assertIn(SESSION_KEY, client.session)
-        client.get(reverse("oblivio:foundation"))
+        client.get(reverse("oblivio:foundation"), follow=True)
         response = client.post(
             reverse("logout"),
             {"csrfmiddlewaretoken": client.cookies["csrftoken"].value},
@@ -193,7 +193,7 @@ class AdministrationTests(TestCase):
                 "username": user.username,
                 "password": "synthetic-mountain-orbit-42",
             }),
-            reverse("oblivio:foundation"),
+            reverse("oblivio:match-list"),
         )
 
 

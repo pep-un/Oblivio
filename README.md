@@ -27,8 +27,9 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 
 ## Local development
 
-The project currently provides authentication and profile management; exposure inventory screens
-are not implemented yet. Python 3.12+ is required.
+The project currently provides authentication, profile management, manual match creation,
+a paginated match inventory, individual details and shared resource editing.
+Filtering, manual resolution/reopening and dedicated deletion actions are deferred to OB-05. Python 3.12+ is required.
 
 ```sh
 python3.12 -m venv .venv
@@ -47,6 +48,20 @@ Run Django commands from the repository root. After updating an existing checkou
 rerun `pip install -r requirements.txt` to install the pinned UI extensions.
 The application serves Bootstrap CSS and Bootstrap Icons locally; tables,
 forms and filters are rendered server-side without JavaScript.
+
+After updating from OB-03, run `python manage.py migrate` to create the Resource
+and Match tables. The migration is additive. The home page redirects to the match
+list at `/matches/`. Choose **Add matches**,
+enter an HTTP(S) URL and select one or more active attributes; optionally add notes.
+The application records the URL without contacting the website and skips existing matches.
+After submission it returns to the list; raw attribute values and notes are not shown there.
+Use the eye icon for match details and the pencil icon to edit the shared resource.
+At the top, change its URL and personal-data checkboxes. Below, edit each match's
+validation and notes, or assign a validation status to selected/all retained matches.
+Save applies all changes atomically. Confirm before deleting unchecked matches; newly
+checked attributes create discovered matches with empty notes. Changing the URL
+clears prior removal dates and resets unchanged validation to discovered. URL conflicts
+and stale edits are rejected rather than silently merging or overwriting records.
 
 To run the checks from the repository root:
 
