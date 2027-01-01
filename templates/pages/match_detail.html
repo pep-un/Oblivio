@@ -13,7 +13,7 @@
     <dd class="col-sm-8 text-break">{{ match.attribute.label }}</dd>
   {% endif %}
   <dt class="col-sm-4">Validation</dt>
-  <dd class="col-sm-8">{{ match.get_validation_status_display }}{% if match.validation_at %} ({{ match.validation_at }}){% endif %}</dd>
+  <dd class="col-sm-8">{% include "widgets/match_validation.html" with record=match %}{% if match.validation_at %} ({{ match.validation_at }}){% endif %}</dd>
   <dt class="col-sm-4">Removal</dt>
   <dd class="col-sm-8">{{ match.get_removal_display }}{% if match.resolved_at %} ({{ match.resolved_at }}){% endif %}</dd>
   <dt class="col-sm-4">Notes</dt>
