@@ -62,8 +62,36 @@ class MatchRowForm(forms.ModelForm):
         labels = {"validation_status": "Validation"}
 
 
+class MatchRowSet(forms.BaseInlineFormSet):
+    def __init__(self, *args, page_matches, **kwargs):
+        self.page_matches = page_matches
+        super().__init__(*args, **kwargs)
+        self.max_num = self.absolute_max = len(page_matches)
+
+    def get_queryset(self):
+        # Reuse the ordered, profile-scoped instances loaded for the revision.
+        return self.page_matches
+
+    def add_fields(self, form, index):
+        super().add_fields(form, index)
+        # Compare the entire sequence below instead of querying once per submitted ID.
+        form.fields["id"] = forms.IntegerField(initial=form.instance.pk, widget=forms.HiddenInput)
+        if form.instance.pk:
+            for field in form.visible_fields():
+                field.field.widget.attrs["aria-label"] = f"{field.label} — {form.instance.attribute}"
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        expected = [m.pk for m in self.page_matches]
+        if self.initial_form_count() != len(expected) or [f.cleaned_data.get("id") for f in self] != expected:
+            raise forms.ValidationError("The match selection has changed. Reload the page before saving.")
+
+
 MatchRows = forms.inlineformset_factory(
-    Resource, Match, form=MatchRowForm, extra=0, can_delete=False, edit_only=True, validate_max=True,
+    Resource, Match, form=MatchRowForm, formset=MatchRowSet, extra=0,
+    can_delete=False, edit_only=True, validate_max=True,
 )
 
 
@@ -95,31 +123,19 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         self.initial["revision"] = resource.revision(self.existing, self.visible)
         self.rows = MatchRows(
             self.data if self.is_bound else None, instance=resource,
-            queryset=matches.filter(attribute_id__in=self.visible),
+            page_matches=[m for m in self.existing if m.attribute_id in self.visible],
         )
-        self.rows.max_num = self.rows.absolute_max = len(linked & self.visible)
         self.fields["url"].help_text = (
             "Changing the URL clears previous removal dates and resets unchanged validations to Discovered."
         )
         self.fields["attributes"].help_text = (
             "Checked attributes remain associated. Unchecked matches are permanently deleted."
         )
-        for row in self.rows:
-            # Django binds instances from this resource. Check the complete ordered ID
-            # list below instead of looking up each submitted ID again in the database.
-            row.fields["id"] = forms.IntegerField(initial=row.instance.pk, widget=forms.HiddenInput)
-            if row.instance.pk:
-                for field in row.visible_fields():
-                    field.field.widget.attrs["aria-label"] = f"{field.label} — {row.instance.attribute}"
 
     def clean(self):
         data = super().clean()
         if not self.rows.is_valid():
             raise forms.ValidationError("Check the match rows and reload if the selection changed.")
-        expected = [m.pk for m in self.rows.get_queryset()]
-        submitted = [row.get("id") for row in self.rows.cleaned_data]
-        if self.rows.initial_form_count() != len(expected) or submitted != expected:
-            raise forms.ValidationError("The match selection has changed. Reload the page before saving.")
         if "attributes" in data and not data.get("confirm_removals"):
             if set(self.initial["attributes"]) - {a.pk for a in data["attributes"]}:
                 self.add_error("confirm_removals", "Confirm the permanent deletion of unchecked matches.")
