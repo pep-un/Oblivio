@@ -49,13 +49,14 @@ Items are ordered by release and dependency. Implement only the agreed release. 
 - **Verification:** State transition matrix, invalid transitions, reference protection, list/detail filtering, cross-user access, escaping, deletion cascades.
 - **Status:** Implemented; automated checks passed, visual review pending. All 127 Django tests passed. Reuses django-filter, django-tables2, the shared filter dropdown, form and row-actions widgets. Manual validation remains in the resource editor; dedicated resolution/reopening and deletion services recheck profile, match identity and revision transactionally. The authenticated header has Profile, Matches and disabled Cases navigation pills; the current section remains active on its related pages, and Cases stays disabled until OB-07. No new migration, dependency, JavaScript, network access, Case or Event model.
 
-### [ ] OB-06 — Exposure inventory release gate
+### [x] OB-06 — Exposure inventory release gate
 
 - **Depends on:** OB-01–OB-05.
 - **Scope:** End-to-end quality and local operation of 0.1.
 - **Deliverables:** Regression coverage, operating instructions, database backup/restore procedure and release notes.
 - **Acceptance:** User can log in, manage a profile, create multiple matches from one form and evaluate exposures offline; no Case or Event model or screens are exposed; data survives restart and verified backup/restore; local operation meets architecture security controls.
 - **Verification:** Full suite, two-user access matrix, CSRF/escaping checks, offline workflow, clean local startup and SQLite restoration.
+- **Status:** Implemented; automated and local HTTP checks passed, visual review and release approval pending. All 132 Django tests passed (including the offline form-to-form workflow, two-account GET/POST/CSRF access matrix, fresh migrations, a persistent database across processes, checked backup/restore and WAL data, and refusal to overwrite existing files or accept invalid snapshots). Django system and migration consistency checks passed. Native loopback runserver was verified on a disposable migrated database through real HTTP login, profile and three-match creation, local CSS/icon/font delivery, restart and HTTP login/data access after restoration to a new file. The standard-library snapshot utility and [OPERATIONS.md](OPERATIONS.md) document non-destructive backup/restore; [RELEASE_NOTES.md](RELEASE_NOTES.md) describes the 0.1 release candidate. No migration, dependency or Case/Event screen/model is introduced; only synthetic data was used. Browser-level visual review is still pending (Chromium unavailable in the test environment); no release tag or distribution has been created.
 
 ## 0.2 — Erasure management
 
