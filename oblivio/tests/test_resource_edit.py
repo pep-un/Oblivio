@@ -290,3 +290,17 @@ class ResourceEditTests(TestCase):
         self.email_match.refresh_from_db()
         self.assertEqual(self.email_match.notes, "Original email note")
         self.assertEqual(self.client.post(page, data).status_code, 200)
+        # An explicit global decision includes retained matches on the other pages.
+        data = editor_payload(self.client.get(page).context["form"])
+        data.update(bulk_all="on", bulk_status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
+        self.assertRedirects(self.client.post(page, data), page)
+        self.assertEqual(self.resource.matches.filter(
+            validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE,
+            resolved_at__isnull=True,
+        ).count(), 210)
+        # Clearing this page cannot delete rows elsewhere.
+        data = editor_payload(self.client.get(page).context["form"])
+        data.update(attributes=[], confirm_removals="on")
+        self.assertRedirects(self.client.post(page, data), page)
+        self.assertEqual(self.resource.matches.count(), 110)
+        self.assertTrue(self.resource.matches.filter(pk=self.email_match.pk).exists())

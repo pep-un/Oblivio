@@ -68,9 +68,11 @@ Changing the URL clears removal dates and resets unchanged validations. Unchecki
 a linked attribute permanently deletes its match after confirmation. See [F02](SPECIFICATIONS.md)
 for the full review workflow.
 
-To run the checks from the repository root:
+GitHub Actions runs Ruff and the Django checks on pull requests and pushes to main. Run the same checks from the repository root:
 
 ```sh
+python -m pip install ruff==0.11.12
+ruff check .
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test
