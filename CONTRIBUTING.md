@@ -17,7 +17,7 @@ This guide applies to human and automated contributors.
 - Handle expected failures explicitly. Avoid broad exception swallowing, hidden side effects and unbounded operations.
 - Keep dependencies minimal, maintained and pinned reproducibly. Document new dependencies and review security and license compatibility.
 - Use synthetic examples only. Never commit secrets, real personal data, databases, exports or identifying logs. Report suspected security issues privately to the maintainers, not in public issues.
-- Contributions must comply with [LICENSE](LICENSE). Retain notices for third-party code and assets. Do not copy code or assets without permission. Provide the corresponding source link for deployed versions in accordance with the license.
+- Contributions must comply with [LICENSE](LICENSE). Retain notices for third-party code and assets. Do not copy code or assets without permission. Keep the corresponding source accessible in accordance with the license.
 
 ## Testing strategy
 
@@ -29,20 +29,19 @@ Use Django's test runner and deterministic, isolated tests by default. Test agai
 | Integration | ORM constraints, transactions, migrations, multi-object changes, rendered views and authorization. |
 | Security | Two independent users, forged IDs and POSTs, direct URLs, CSRF, escaping, scoped downloads, minimal logs; outbound safety and parser isolation once network features exist. |
 | Regression | Reproduce each corrected defect with a test that would fail without the fix. |
-| Operational | Clean deployment, environment validation, persistent storage, backup/restore and upgrades; scheduled command behavior when applicable. |
+| Operational | Clean local startup, environment validation, persistent storage, backup/restore and upgrades; scheduled command behavior when applicable. |
 
 Use fixtures or injected transports instead of live websites and search engines in automated tests. Security-sensitive network behavior can additionally be verified in a controlled isolated environment using synthetic data. Do not make external requests in ordinary tests. Include success, failure, empty, duplicate and unauthorized cases where relevant. Avoid a numeric coverage target in place of meaningful behavior coverage.
 
-Run the applicable commands after the application exists:
+Run the applicable commands from the `src/` directory:
 
 ```sh
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test
-python manage.py check --deploy --settings=config.settings
 ```
 
-Run the deployment check with actual production-equivalent environment settings; explain and resolve warnings as appropriate. Test fresh migrations and upgrades from supported releases on disposable databases. Never run destructive checks against user data.
+Set the local environment as described in README before running these checks. Test fresh migrations and upgrades from supported releases on disposable databases. Never run destructive checks against user data.
 
 ## Definition of done
 
@@ -61,4 +60,4 @@ A backlog item is done only when:
 
 - [Django testing](https://docs.djangoproject.com/en/5.2/topics/testing/)
 - [Django migrations](https://docs.djangoproject.com/en/5.2/topics/migrations/)
-- [Django deployment checklist](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/)
+- [Django local development tutorial](https://docs.djangoproject.com/en/5.2/intro/tutorial01/)

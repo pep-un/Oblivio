@@ -6,33 +6,31 @@ This document defines technical boundaries and persistence. Functional behavior 
 
 A single Django project and a single business application, `oblivio`, with Django 5.2 LTS (latest security patch), Python 3.12+, SQLite, Django ORM, Auth, Admin, Forms and Templates. Bootstrap 5 CSS is served locally. Render standard HTML on the server, with ordinary form submissions and redirects; no client-side framework or JavaScript dependency. Use English source names, documentation and initial UI strings, with Django translation facilities where appropriate.
 
-Docker Compose runs Gunicorn and Django with a persistent local volume. WhiteNoise serves collected static assets without a second HTTP service. Use Django management commands and host Cron for scheduled work. No additional application server, queue/broker, separate business apps, API framework, headless browser or OCR engine.
+For now, use Django's native development server (`runserver`) on loopback with local SQLite. Keep repository documentation and the dependency list at the repository root, and application source, configuration, templates and static assets in `src/`. Scheduled checks use Django management commands and Cron from 0.3. No queue/broker, separate business apps, API framework, headless browser or OCR engine.
 
 Suggested code layout (create modules when their functionality is implemented):
 
 ```text
-config/                     # project configuration, settings, URLs, WSGI
-oblivio/                    # single business app
-    models.py
-    managers.py
-    forms.py
-    views.py
-    urls.py
-    admin.py
-    migrations/
-    services/               # multi-object use cases
-    tests/
-    extractors/             # 0.3: HTML/PDF extraction
-    management/commands/    # 0.3: scheduled checking
-    search/                 # 0.4: provider interfaces and implementations
-templates/
-    correspondence/         # 0.2: trusted plain-text templates
-static/
-manage.py
 requirements.txt
-Dockerfile
-compose.yaml
-.env.example
+src/
+    manage.py
+    config/                 # project configuration, settings, URLs, WSGI
+    oblivio/                # single business app
+        models.py
+        managers.py
+        forms.py
+        views.py
+        urls.py
+        admin.py
+        migrations/
+        services/           # multi-object use cases
+        tests/
+        extractors/         # 0.3: HTML/PDF extraction
+        management/commands/ # 0.3: scheduled checking
+        search/             # 0.4: provider interfaces and implementations
+    templates/
+        correspondence/     # 0.2: trusted plain-text templates
+    static/
 ```
 
 Prefer normal Django models, custom QuerySets, ModelForms and class-based views. Put simple state predicates and invariants on domain objects; use focused services for operations spanning multiple objects. Avoid generic repositories over Django ORM and implicit signals for critical state changes. All mutation entry points, including administration and commands, must enforce domain invariants. Use short atomic transactions; model validation alone is not automatically executed by `save()`.
@@ -162,7 +160,7 @@ HTTPX or an equivalent transport capable of enforcing the outbound controls belo
 - Transport returns bounded bytes and content metadata or a typed error.
 - Extractor interface: supports(content_type, prefix) and extract(body) -> text or typed error. HTML excludes script, style and comments; PDF uses its complete text layer. Empty, partial, scanned, encrypted or unsupported documents are inconclusive when completeness cannot be established.
 - Matcher uses Unicode NFKC, casefold and collapsed whitespace, with a non-empty literal substring for each active attribute. One fetch per Resource per run, with ALL (import/discovery) and TRACKED (existing positive matches) modes. ALL may create discovered matches; successful results also update any eligible positive matches. No score.
-- `check_resources` selects due resources in bounded batches under a nonblocking interprocess lock on a local volume. Web requests enqueue by setting next_check_at and scan_mode; Cron invokes the command. Do not hold DB transactions while fetching/parsing. Respect host rate limits.
+- `check_resources` selects due resources in bounded batches under a nonblocking interprocess lock on a local filesystem. Web requests enqueue by setting next_check_at and scan_mode; Cron invokes the command. Do not hold DB transactions while fetching/parsing. Respect host rate limits.
 - Increment request_version for newer requests and changes invalidating queued work (manual match transitions, attribute/profile edits or deletion, membership changes and resource activation). Snapshot version and affected IDs before fetching; revalidate before a short atomic write. Discard stale results without losing newer requests. Coordinate any concurrent writes using transactions and conditional updates; an unsafe race must not overwrite manual decisions.
 - On successful checks, update technical fields and affected matches separately; reevaluate cases and write case events atomically. On technical error, persist the error and attempt time without changing conclusive presence or business state. Default schedule seven days after success; transient failure retry no sooner than 24 hours, respecting Retry-After.
 
@@ -172,18 +170,18 @@ Do not enable real fetches until all controls are implemented and tested.
 
 - Public HTTP(S) only, standard ports; reject IP literals, credentials, private/local/link-local and cloud metadata destinations, and mixed public/private DNS answers. Validate all resolved A/AAAA addresses, connect to a validated public IP while preserving Host/SNI and TLS verification; do not independently re-resolve after validation. If the transport cannot enforce this, disable real fetching. Add outbound network restrictions as defense in depth.
 - Limit redirects to three; revalidate every hop, forbid HTTPS downgrade. Disable implicit proxies, remote cookies, authentication and referrers. Respect site restrictions and robots.txt.
-- Bound streamed response size (initial HTML 5 MiB, PDF 20 MiB), PDF page count (100), extracted text (2 MiB), total network time (30 seconds) and parse time (15 seconds). Limit decompression and memory. Isolate parsers in a restricted process without network, secrets or the personal-data volume. Reject incomplete or ambiguous responses.
+- Bound streamed response size (initial HTML 5 MiB, PDF 20 MiB), PDF page count (100), extracted text (2 MiB), total network time (30 seconds) and parse time (15 seconds). Limit decompression and memory. Isolate parsers in a restricted process without network, secrets or the personal-data files. Reject incomplete or ambiguous responses.
 - No raw response storage or rendering. Use synthetic fixtures, deterministic fake transports and isolated controlled infrastructure for verification. A failure to satisfy safety requirements blocks real network activation.
 
 ## 5. Search integration (0.4+)
 
 Define a SearchProvider protocol or abstract class with search(query) returning a bounded list of SearchResult objects (candidate URL, optional title), plus typed failures. Register available providers explicitly. Select a documented permitted integration after reviewing privacy, cost, terms and quotas. Outbound calls use established safety controls and configured endpoints; only explicitly confirmed values may leave the application. Do not retain raw queries. DiscoveryService validates candidate URLs and submits selected resources to the existing import pipeline. No persistent search-engine table or unrelated Event.
 
-## 6. Security and deployment
+## 6. Local development and data security
 
-- Django Auth sessions/password hashing, CSRF, explicit allowed hosts, production DEBUG=False, secret key supplied outside source, secure cookies and HTTPS for network access. Apply login rate limiting at the deployment boundary. Set Referrer-Policy: no-referrer and Cache-Control: no-store on personal-data responses. External links use noopener/noreferrer; no external asset CDN or telemetry.
-- SQLite on a persistent local /data volume; one application instance, short transactions, no shared network filesystem. SQLite is not encrypted by default. Require restricted permissions and encrypted host storage/backups. Use SQLite's backup API for consistent copies and verify restoration with the application stopped.
-- Run the container as non-root with Gunicorn, collect local static assets, bind to loopback by default and document TLS reverse proxy for remote access. Validate environment settings: DJANGO_SECRET_KEY, DJANGO_DEBUG, DJANGO_ALLOWED_HOSTS, DATABASE_PATH and TIME_ZONE. Supply a secret-free .env.example. Document deployment, upgrades, backup/restore and, from 0.3, Cron.
+- Use Django Auth sessions/password hashing, CSRF, explicit loopback allowed hosts and a secret key supplied through the process environment. The local development server uses DEBUG=True: keep it on loopback and do not expose it to other hosts. Set Referrer-Policy: no-referrer and Cache-Control: no-store on personal-data responses. External links use noopener/noreferrer; no external asset CDN or telemetry.
+- SQLite uses a persistent local file at src/db.sqlite3 by default. Keep transactions short. SQLite is not encrypted by default; restrict permissions and protect local storage and backups. Use SQLite's backup API for consistent copies and verify restoration with the application stopped.
+- Validate DJANGO_SECRET_KEY, optional DATABASE_PATH and TIME_ZONE. Document local startup, upgrades, backup/restore and, from 0.3, the scheduled command.
 - Logs and diagnostic output carry internal identifiers, counts and stable error codes only, not profile values, complete URLs, raw provider queries, correspondence or private comments. Error messages must not disclose other accounts or secrets.
 
 ## References

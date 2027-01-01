@@ -31,7 +31,7 @@ class ModelTests(TestCase):
         self.assertTrue(user.check_password("synthetic-test-password"))
 
 
-@override_settings(SECURE_SSL_REDIRECT=False, OBLIVIO_SOURCE_URL="https://example.org/source")
+@override_settings(OBLIVIO_SOURCE_URL="https://example.org/source")
 class FoundationViewTests(SimpleTestCase):
     def test_page_and_local_stylesheet(self):
         response = self.client.get(reverse("oblivio:foundation"))
@@ -50,7 +50,6 @@ class FoundationViewTests(SimpleTestCase):
         self.assertEqual(response.status_code, 400)
 
 
-
 class ConfigurationTests(SimpleTestCase):
     """Import fresh settings in a subprocess so environment cases are isolated."""
 
@@ -63,9 +62,7 @@ class ConfigurationTests(SimpleTestCase):
         }
         env.update(
             DJANGO_SETTINGS_MODULE="config.settings",
-            DJANGO_DEBUG="false",
             DJANGO_SECRET_KEY="test-only-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef",
-            DJANGO_ALLOWED_HOSTS="localhost",
         )
         for key, value in overrides.items():
             if value is None:
@@ -87,11 +84,11 @@ class ConfigurationTests(SimpleTestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_production_settings_load(self):
+    def test_local_settings_load(self):
         self.assertEqual(self.check_configuration().returncode, 0)
 
-    def test_missing_and_weak_secrets_fail(self):
-        for secret in (None, "", "too-short", "x" * 60):
+    def test_missing_secrets_fail(self):
+        for secret in (None, "", "   "):
             with self.subTest(secret_configured=bool(secret)):
                 result = self.check_configuration(DJANGO_SECRET_KEY=secret)
                 self.assertNotEqual(result.returncode, 0)
@@ -99,11 +96,6 @@ class ConfigurationTests(SimpleTestCase):
 
     def test_invalid_settings_fail_closed(self):
         for name, value in (
-            ("DJANGO_DEBUG", "maybe"),
-            ("DJANGO_ALLOWED_HOSTS", "*"),
-            ("DJANGO_ALLOWED_HOSTS", ""),
-            ("DJANGO_ALLOWED_HOSTS", "https://localhost"),
-            ("DJANGO_ALLOWED_HOSTS", "localhost:8000"),
             ("TIME_ZONE", "Not/AZone"),
             ("DATABASE_PATH", ":memory:"),
             ("OBLIVIO_SOURCE_URL", "javascript:alert(1)"),
@@ -113,11 +105,11 @@ class ConfigurationTests(SimpleTestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(name, result.stderr)
 
-    def test_production_security_settings(self):
+    def test_loopback_development_settings(self):
         result = self.check_configuration(
-            "assert settings.SECURE_SSL_REDIRECT and settings.SESSION_COOKIE_SECURE "
-            "and settings.CSRF_COOKIE_SECURE and settings.SECURE_HSTS_SECONDS > 0; "
-            "assert settings.SECURE_PROXY_SSL_HEADER is None"
+            "assert settings.DEBUG; "
+            "assert settings.ALLOWED_HOSTS == ['localhost', '127.0.0.1', '[::1]']; "
+            "assert not settings.SECURE_SSL_REDIRECT"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
