@@ -39,27 +39,38 @@ class FoundationViewTests(TestCase):
         self.assertContains(response, "Corresponding source code")
         self.assertContains(response, "https://example.org/source")
         self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")
+        self.assertContains(response, "/static/vendor/bootstrap-icons/bootstrap-icons.min.css")
         self.assertNotContains(response, "cdn.jsdelivr.net")
         self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertIsNotNone(finders.find("vendor/bootstrap/bootstrap.min.css"))
 
-    def test_icon_styles_use_local_masks_and_current_color(self):
+    def test_action_styles_preserve_button_sizes(self):
         css_path = finders.find("oblivio.css")
         self.assertIsNotNone(css_path)
         css = Path(css_path).read_text()
-        self.assertIn("background-color: currentColor", css)
+        self.assertNotIn("mask-image", css)
         self.assertIn(".oblivio-action", css)
         self.assertIn("inline-size: 10rem", css)
         self.assertIn(".btn-group-sm > .btn", css)
         self.assertIn("inline-size: 2rem", css)
-        for name in ("pencil", "trash", "plus-lg"):
-            self.assertIn(f'mask-image: url("vendor/bootstrap-icons/{name}.svg")', css)
 
     def test_local_bootstrap_icons_and_license(self):
-        for name in ("pencil.svg", "trash.svg", "plus-lg.svg", "chevron-down.svg", "LICENSE"):
-            self.assertIsNotNone(finders.find(f"vendor/bootstrap-icons/{name}"))
+        css_path = finders.find("vendor/bootstrap-icons/bootstrap-icons.min.css")
+        self.assertIsNotNone(css_path)
+        css = Path(css_path).read_text()
+        self.assertIn("@font-face", css)
+        self.assertIn("font-family:bootstrap-icons", css)
+        for name in ("pencil", "trash", "plus-lg", "chevron-down"):
+            self.assertIn(f".bi-{name}::before", css)
+        for extension, signature in (("woff2", b"wOF2"), ("woff", b"wOFF")):
+            font = f"fonts/bootstrap-icons.{extension}"
+            self.assertIn(f'url("{font}?', css)
+            font_path = finders.find(f"vendor/bootstrap-icons/{font}")
+            self.assertIsNotNone(font_path)
+            self.assertEqual(Path(font_path).read_bytes()[:4], signature)
+        self.assertIsNotNone(finders.find("vendor/bootstrap-icons/LICENSE"))
 
     def test_invalid_host_is_rejected(self):
         response = self.client.get("/", HTTP_HOST="invalid.example")

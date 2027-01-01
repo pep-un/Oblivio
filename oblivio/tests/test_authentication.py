@@ -51,7 +51,9 @@ class AuthenticationTests(TestCase):
         menu = body.split('<details ', 1)[1].split('</details>', 1)[0]
         self.assertIn(self.alice.username, menu)
         self.assertIn("rounded-circle", menu)
-        self.assertIn("chevron-down.svg", menu)
+        self.assertIn('class="bi bi-chevron-down flex-shrink-0"', menu)
+        self.assertIn('aria-hidden="true"></span>', menu)
+        self.assertNotIn(".svg", menu)
         self.assertNotIn('summary class="btn', menu)
         self.assertIn(f'href="{reverse("oblivio:profile")}"', menu)
         self.assertIn(f'method="post" action="{reverse("logout")}"', menu)

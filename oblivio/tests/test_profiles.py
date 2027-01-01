@@ -62,7 +62,7 @@ class ProfileTests(TestCase):
         self.assertContains(response, f"""
             <a class="btn btn-outline-secondary btn-sm"
                href="{reverse("oblivio:profile-edit")}" aria-label="Edit profile name" title="Edit name">
-                <span class="oblivio-icon icon-pencil" aria-hidden="true"></span>
+                <span class="bi bi-pencil" aria-hidden="true"></span>
             </a>
         """, html=True)
         edit = self.client.get(reverse("oblivio:profile-edit"))
@@ -278,8 +278,10 @@ class AttributeTests(TestCase):
         self.assertContains(response, " btn-sm", count=1)
         self.assertContains(response, 'class="btn btn-outline-primary oblivio-action"')
         self.assertContains(response, 'class="btn btn-outline-danger oblivio-action mt-2"')
-        for icon in ("pencil", "trash", "plus"):
-            self.assertContains(response, f'class="oblivio-icon icon-{icon}"')
+        for icon in ("pencil", "trash", "plus-lg"):
+            self.assertContains(response, f'class="bi bi-{icon}" aria-hidden="true"')
+        self.assertNotContains(response, "oblivio-icon")
+        self.assertNotContains(response, ".svg")
         self.assertContains(response, "/static/oblivio.css")
 
     def test_profile_table_orders_by_type_active_then_case_insensitive_value(self):
@@ -321,13 +323,13 @@ class AttributeTests(TestCase):
                 self.assertContains(response, 'justify-content-end gap-2 mt-4')
                 self.assertLess(body.index('>Cancel</a>'), body.index('>Save</button>'))
 
-    def test_confirmation_forms_style_cancel_and_inherit_icon_color(self):
+    def test_confirmation_forms_style_cancel_and_use_bootstrap_icon(self):
         for url in (reverse("oblivio:profile-delete"),
                     reverse("oblivio:attribute-delete", args=[self.own.pk])):
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertContains(response, 'class="btn btn-danger oblivio-action"')
-                self.assertContains(response, 'class="oblivio-icon icon-trash"')
+                self.assertContains(response, 'class="bi bi-trash"')
                 self.assertContains(response, 'class="btn btn-outline-secondary oblivio-action"')
                 self.assertNotContains(response, 'class="btn btn-link"')
                 self.assertContains(response, 'justify-content-end gap-2 mt-4')

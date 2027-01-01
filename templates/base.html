@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Oblivio{% endblock %}</title>
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
   <link href="{% static 'oblivio.css' %}" rel="stylesheet">
 </head>
 <body class="bg-body-tertiary">
@@ -17,7 +18,7 @@
           <summary class="d-flex align-items-center gap-2 rounded focus-ring" style="cursor: pointer">
             <span class="rounded-circle bg-primary-subtle text-primary-emphasis d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0" style="width: 2rem; height: 2rem" aria-hidden="true">{{ user.get_username|slice:":1"|upper }}</span>
             <span class="small fw-medium text-truncate" style="max-width: 10rem">{{ user.get_username }}</span>
-            <img src="{% static 'vendor/bootstrap-icons/chevron-down.svg' %}" width="12" height="12" alt="" class="flex-shrink-0">
+            <span class="bi bi-chevron-down flex-shrink-0" style="font-size: .75rem" aria-hidden="true"></span>
           </summary>
           <div class="dropdown-menu d-block position-absolute end-0 mt-1">
             <a class="dropdown-item" href="{% url 'oblivio:profile' %}">Profile</a>
