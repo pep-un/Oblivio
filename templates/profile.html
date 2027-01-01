@@ -29,10 +29,10 @@
         <tbody>
           {% for attribute in profile.attributes.all %}
             <tr>
-              <th scope="row" class="fw-normal text-nowrap">{{ attribute.get_kind_display }}</th>
-              <td class="text-break">
-                {{ attribute.value }}{% if attribute.label %} <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis text-wrap text-break mw-100">{{ attribute.label }}</span>{% endif %}
-              </td>
+              <th scope="row" class="fw-normal">
+                <span class="text-nowrap">{{ attribute.get_kind_display }}</span>{% if attribute.label %} <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis text-wrap text-break mw-100">{{ attribute.label }}</span>{% endif %}
+              </th>
+              <td class="text-break">{{ attribute.value }}</td>
               <td>{% if attribute.active %}Active{% else %}<span class="text-secondary">Inactive</span>{% endif %}</td>
               <td class="text-end text-nowrap">
                 <div class="btn-group btn-group-sm" role="group" aria-label="Attribute actions">

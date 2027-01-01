@@ -312,7 +312,7 @@ class AttributeTests(TestCase):
         self.assertContains(response, "Not used for matching.")
         self.assertLess(response.content.index(b'name="value"'), response.content.index(b'name="label"'))
 
-    def test_label_is_optional_editable_and_displayed_after_value(self):
+    def test_label_is_optional_editable_and_displayed_in_type_column(self):
         self.assertRedirects(self.create(label="Work"), reverse("oblivio:profile"))
         attribute = self.profile.attributes.get(kind="email")
         self.assertEqual(attribute.label, "Work")
@@ -320,7 +320,13 @@ class AttributeTests(TestCase):
         response = self.client.get(reverse("oblivio:profile"))
         self.assertContains(response, '<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis text-wrap text-break mw-100">Work</span>', html=True)
         self.assertContains(response, 'rounded-pill bg-secondary-subtle', count=1)
-        self.assertLess(response.content.index(b'first@example.invalid'), response.content.index(b'>Work</span>'))
+        self.assertContains(response, '''
+            <th scope="row" class="fw-normal">
+                <span class="text-nowrap">Email</span>
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis text-wrap text-break mw-100">Work</span>
+            </th>
+        ''', html=True)
+        self.assertContains(response, '<td class="text-break">first@example.invalid</td>', html=True)
         url = reverse("oblivio:attribute-edit", args=[attribute.pk])
         self.assertRedirects(self.client.post(url, {
             "kind": "email", "value": attribute.value, "label": "", "active": "on",
