@@ -95,7 +95,7 @@ python manage.py test
 
 - Start on loopback with a fresh migrated database; verify the local Bootstrap CSS, icons and font load.
 - Sign in as an ordinary account; create a profile and three attributes. Add one URL with all three attributes selected. Check three discovered matches; repeat without duplicates.
-- Inspect detail and resource edit pages. Validate one positive and one negative, mark the positive removed, reopen it with a note, filter by URL/site/type/validation/removal and confirm deletion of an individual match.
+- Inspect detail and resource edit pages. Use the thumbs-up/down buttons beside Discovered to validate one positive and one negative directly in the inventory; verify Mark removed is disabled when not applicable, mark the positive removed, reopen it with a note, filter by URL/site/type/validation/removal and confirm deletion of an individual match.
 - Verify that another ordinary account cannot view or mutate the first account's records. Authentication, CSRF and escaping are covered by automated tests; use only synthetic values.
 - Stop and restart with the same database. Snapshot and restore to a new filename; repeat the login and data checks.
 - Review header, forms, filter dropdown and responsive tables visually on desktop and narrow viewport. Cases remains disabled until 0.2.

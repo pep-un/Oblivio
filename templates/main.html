@@ -49,7 +49,7 @@
   {% endif %}
   <main class="container-fluid col-12 col-lg-10 mx-auto {% if page_compact %}py-4{% else %}py-5{% endif %}">
     <article class="w-100{% if not page_wide %} bg-body border rounded-3 p-4 p-md-5{% endif %}">
-      {% if messages %}{% for message in messages %}<div class="alert alert-success" role="status">{{ message }}</div>{% endfor %}{% endif %}
+      {% if messages %}{% for message in messages %}<div class="alert {% if message.level == DEFAULT_MESSAGE_LEVELS.ERROR %}alert-danger{% else %}alert-success{% endif %}" role="status">{{ message }}</div>{% endfor %}{% endif %}
       {% include content_template %}
       {% if source_url %}
         <footer class="mt-4">

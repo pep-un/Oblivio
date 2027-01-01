@@ -1,5 +1,9 @@
 <div class="btn-group btn-group-sm" role="group" aria-label="{{ group_label }}">
   {% for action in actions %}
-    <a class="btn btn-outline-secondary" href="{{ action.url }}" aria-label="{{ action.label }}" title="{{ action.title }}"><span class="bi bi-{{ action.icon }}" aria-hidden="true"></span></a>
+    {% if action.disabled %}
+      <button type="button" class="btn btn-outline-secondary" disabled aria-label="{{ action.label }}" title="{{ action.title }}"><span class="bi bi-{{ action.icon }}" aria-hidden="true"></span></button>
+    {% else %}
+      <a class="btn btn-outline-secondary" href="{{ action.url }}" aria-label="{{ action.label }}" title="{{ action.title }}"><span class="bi bi-{{ action.icon }}" aria-hidden="true"></span></a>
+    {% endif %}
   {% endfor %}
 </div>

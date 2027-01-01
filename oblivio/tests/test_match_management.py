@@ -1,3 +1,5 @@
+import re
+from html import unescape
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -173,18 +175,108 @@ class MatchManagementTests(TestCase):
         self.assertEqual(len(next_page.context["table"].paginated_rows), 4)
         self.assertNotContains(next_page, "foreign.example")
 
-    def test_actions_render_only_when_resolution_is_applicable(self):
+    def test_removal_is_always_visible_and_only_enabled_when_applicable(self):
         response = self.client.get(self.list_url)
         for match in (self.positive, self.removed):
             self.assertContains(response, self.action_url(match, "resolution"))
         for match in (self.negative, self.discovered, self.foreign_match):
             self.assertNotContains(response, self.action_url(match, "resolution"))
-        self.assertContains(response, 'title="Mark removed"')
-        self.assertContains(response, 'title="Reopen"')
+        self.assertContains(response, 'title="Mark removed"', count=4)
+        self.assertContains(response, 'disabled aria-label="Mark removed"', count=3)
+        self.assertContains(response, 'title="Reopen"', count=1)
         self.assertContains(response, self.action_url(self.negative, "delete"))
         detail = self.client.get(self.action_url(self.positive, "detail"))
         self.assertContains(detail, "Mark removed")
         self.assertContains(detail, "Delete match")
+        for match in (self.negative, self.discovered, self.removed):
+            detail = self.client.get(self.action_url(match, "detail"))
+            self.assertContains(detail, '<button type="button" class="btn btn-outline-primary oblivio-action" disabled><span class="bi bi-check-circle" aria-hidden="true"></span> Mark removed</button>', html=True)
+        self.assertContains(self.client.get(self.action_url(self.removed, "detail")), "Reopen")
+
+    def test_quick_validation_forms_confirm_directly_and_preserve_filters(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        second = Match.objects.create(resource=self.other_resource, attribute=self.alias, notes="Keep note")
+        self.discovered.notes = "Keep discovery note"
+        self.discovered.save(update_fields=["notes", "updated_at"])
+        criteria = "site=example&validation_status=discovered&page=1"
+        for match, status in ((self.discovered, Match.ValidationStatus.CONFIRMED_POSITIVE),
+                              (second, Match.ValidationStatus.CONFIRMED_NEGATIVE)):
+            with self.subTest(status=status):
+                page = client.get(f"{self.list_url}?{criteria}")
+                action = self.action_url(match, "validation")
+                # Submit the actual rendered form's hidden revision and CSRF token.
+                markup = re.search(
+                    rf'<form method="post" action="{re.escape(action)}([^"]*)"[^>]*>(.*?)</form>',
+                    page.content.decode(), re.DOTALL,
+                )
+                self.assertIsNotNone(markup)
+                query, form = markup.groups()
+                self.assertIn("bi-hand-thumbs-up", form)
+                self.assertIn("bi-hand-thumbs-down", form)
+                revision = re.search(r'name="revision" value="([^"]+)"', form).group(1)
+                token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', form).group(1)
+                self.assertEqual(revision, self.revision(match))
+                note = match.notes
+                with patch("socket.getaddrinfo", side_effect=AssertionError("network forbidden")):
+                    response = client.post(action + unescape(query), {
+                        "validation_status": status, "revision": revision, "csrfmiddlewaretoken": token,
+                    })
+                self.assertRedirects(response, f"{self.list_url}?{criteria}", fetch_redirect_response=False)
+                match.refresh_from_db()
+                self.assertEqual(match.validation_status, status)
+                self.assertIsNotNone(match.validation_at)
+                self.assertIsNone(match.resolved_at)
+                self.assertEqual(match.notes, note)
+                self.assertNotContains(client.get(f"{self.list_url}?{criteria}"), action)
+        page = client.get(self.list_url)
+        self.assertNotContains(page, 'aria-label="Confirm discovered match"')
+        self.assertContains(page, 'title="Mark removed"', count=5)
+        self.assertContains(page, 'disabled aria-label="Mark removed"', count=3)
+
+    def test_quick_validation_rejects_stale_invalid_and_already_confirmed_requests(self):
+        url = self.action_url(self.discovered, "validation")
+        revision = self.revision(self.discovered)
+        for data in (
+            {"revision": revision, "validation_status": "discovered"},
+            {"revision": "bad", "validation_status": "confirmed_positive"},
+            {"revision": revision, "validation_status": "unknown"},
+        ):
+            response = self.client.post(url, data, follow=True)
+            self.assertContains(response, "Invalid validation request")
+            self.assertContains(response, 'class="alert alert-danger"')
+        Match.objects.filter(pk=self.discovered.pk).update(notes="Concurrent edit")
+        response = self.client.post(url, {"revision": revision, "validation_status": "confirmed_positive"}, follow=True)
+        self.assertContains(response, "Reload the page")
+        self.discovered.refresh_from_db()
+        self.assertEqual(self.discovered.validation_status, Match.ValidationStatus.DISCOVERED)
+        self.assertEqual(self.discovered.notes, "Concurrent edit")
+        for match in (self.positive, self.negative, self.removed):
+            original = (match.validation_status, match.validation_at, match.resolved_at, match.notes)
+            response = self.client.post(self.action_url(match, "validation"), {
+                "revision": self.revision(match), "validation_status": "confirmed_negative",
+            }, follow=True)
+            self.assertContains(response, "Only discovered matches")
+            match.refresh_from_db()
+            self.assertEqual((match.validation_status, match.validation_at, match.resolved_at, match.notes), original)
+
+    def test_quick_validation_is_post_csrf_and_profile_scoped(self):
+        url = self.action_url(self.discovered, "validation")
+        payload = {"revision": self.revision(self.discovered), "validation_status": "confirmed_positive"}
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertRedirects(Client().post(url, payload), reverse("login") + "?next=" + url, fetch_redirect_response=False)
+        secure = Client(enforce_csrf_checks=True)
+        secure.force_login(self.user)
+        self.assertEqual(secure.post(url, payload).status_code, 403)
+        cross = Match.objects.create(resource=self.resource, attribute=self.foreign_attribute)
+        for foreign in (self.foreign_match, cross):
+            self.assertEqual(self.client.post(self.action_url(foreign, "validation"), {
+                "revision": self.revision(foreign), "validation_status": "confirmed_positive",
+            }).status_code, 404)
+        Profile.objects.create(owner=self.user, display_name="Ambiguous profile")
+        self.assertEqual(self.client.post(url, payload).status_code, 404)
+        self.discovered.refresh_from_db()
+        self.assertEqual(self.discovered.validation_status, Match.ValidationStatus.DISCOVERED)
 
     def test_mark_removed_and_reopen_require_note_and_preserve_validation(self):
         url = self.action_url(self.positive, "resolution")

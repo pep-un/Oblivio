@@ -10,7 +10,7 @@ This release consolidates OB-01 through OB-06. It is intended for local, manuall
 - One current profile per account and typed, optionally labeled personal data attributes.
 - Manual creation of multiple exposure matches for a URL, without fetching it, and duplicate protection.
 - A paginated match inventory with URL, Site, Type, Validation and Removal filters, plus scoped details and a shared resource editor.
-- Individual and bulk manual validation, removal/reopening with required action notes, and confirmed deletion.
+- Individual and bulk manual validation, direct thumbs-up/down confirmation of discoveries in the list, removal/reopening with required action notes, and confirmed deletion.
 - Shared Bootstrap layout, forms, tables, dropdown filters and Profile/Matches navigation. Cases is intentionally disabled.
 - A checked SQLite backup/restore procedure and integrated release regression tests.
 

@@ -72,7 +72,8 @@ and stale edits are rejected rather than silently merging or overwriting records
 Use **Filters** in the inventory to combine URL, site, type, validation and removal state.
 URL and site accept case-insensitive, literal partial text; Site searches the hostname
 only, excluding the port, path and query.
-For confirmed positive matches, use **Mark removed** or **Reopen** from the list
+For discovered matches, use the thumbs-up or thumbs-down buttons beside **Discovered** to confirm positive or negative directly in the list. The action preserves filters, pagination and notes.
+**Mark removed** is always visible, but disabled unless the match is confirmed positive and not yet removed. For removed matches, **Reopen** remains available. For confirmed positive matches, use **Mark removed** or **Reopen** from the list
 or details and enter a note. The note is appended to existing notes with a UTC
 action timestamp. A negative match is not a removed match. Delete a match only
 after confirmation; its resource, profile attribute and sibling matches remain.
