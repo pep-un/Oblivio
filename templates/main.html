@@ -1,0 +1,48 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page_title %}{{ page_title }} | {% endif %}Oblivio</title>
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+  <link href="{% static 'oblivio.css' %}" rel="stylesheet">
+</head>
+<body class="bg-body-tertiary">
+  {% if user.is_authenticated %}
+    <header class="bg-body border-bottom">
+      <nav class="container d-flex flex-wrap align-items-center gap-3 py-3" aria-label="Main navigation">
+        <a class="navbar-brand fw-semibold me-auto" href="{% url 'oblivio:foundation' %}">Oblivio</a>
+        <details class="position-relative ms-auto">
+          <summary class="d-flex align-items-center gap-2 rounded focus-ring" style="cursor: pointer">
+            <span class="rounded-circle bg-primary-subtle text-primary-emphasis d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0" style="width: 2rem; height: 2rem" aria-hidden="true">{{ user.get_username|slice:":1"|upper }}</span>
+            <span class="small fw-medium text-truncate" style="max-width: 10rem">{{ user.get_username }}</span>
+            <span class="bi bi-chevron-down flex-shrink-0" style="font-size: .75rem" aria-hidden="true"></span>
+          </summary>
+          <div class="dropdown-menu d-block position-absolute end-0 mt-1">
+            <a class="dropdown-item" href="{% url 'oblivio:profile' %}">Profile</a>
+            {% if user.is_staff %}
+              <a class="dropdown-item" href="{% url 'admin:index' %}">Administration</a>
+            {% endif %}
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="dropdown-item">Log out</button>
+            </form>
+          </div>
+        </details>
+      </nav>
+    </header>
+  {% endif %}
+  <main class="container {% if page_compact %}py-4{% else %}py-5{% endif %}">
+    <article class="mx-auto{% if not page_wide %} bg-body border rounded-3 p-4 p-md-5{% endif %}" style="max-width: {% if page_wide %}72rem{% else %}42rem{% endif %}">
+      {% include content_template %}
+      {% if source_url %}
+        <footer class="mt-4">
+          <a href="{{ source_url }}" rel="noopener noreferrer">Corresponding source code</a>
+        </footer>
+      {% endif %}
+    </article>
+  </main>
+</body>
+</html>

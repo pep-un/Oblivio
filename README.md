@@ -27,7 +27,7 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 
 ## Local development
 
-The project currently provides authentication and the project foundation; exposure inventory screens
+The project currently provides authentication and profile management; exposure inventory screens
 are not implemented yet. Python 3.12+ is required.
 
 ```sh
@@ -43,7 +43,10 @@ Open http://127.0.0.1:8000. Use the development server on loopback only.
 SQLite stores the database at `db.sqlite3` by default; set
 `DATABASE_PATH` to use another local file (its parent directory must exist).
 Keep the generated secret private and stable across sessions if needed.
-Run Django commands from the repository root.
+Run Django commands from the repository root. After updating an existing checkout,
+rerun `pip install -r requirements.txt` to install the pinned UI extensions.
+The application serves Bootstrap CSS and Bootstrap Icons locally; tables,
+forms and filters are rendered server-side without JavaScript.
 
 To run the checks from the repository root:
 
@@ -63,5 +66,6 @@ python manage.py createsuperuser
 
 Sign in at http://127.0.0.1:8000/admin/ to create ordinary user accounts.
 Leave staff and superuser privileges disabled for ordinary users. Users can
-then sign in at http://127.0.0.1:8000/accounts/login/. No public sign-up,
+then sign in at http://127.0.0.1:8000/accounts/login/ and open Profile
+to create and manage their personal data attributes. No public sign-up,
 password-reset email or default account is provided.

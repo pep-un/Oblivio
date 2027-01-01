@@ -1,0 +1,40 @@
+{% load django_bootstrap5 %}
+<h1 class="h3 {% if heading_compact %}mb-3{% else %}mb-4{% endif %}">{{ page_heading }}</h1>
+{% if confirmation_text %}<p>{{ confirmation_text }}</p>{% endif %}
+<form method="post"{% if form_action %} action="{{ form_action }}"{% endif %}>
+  {% csrf_token %}
+  {% if not confirmation_text %}
+    {% bootstrap_form_errors form type="non_fields" %}
+    {% for field in form %}
+      {% if field.is_hidden %}
+        {{ field }}{{ field.errors }}
+      {% elif field.field.widget.input_type == "checkbox" or field.name in form.contextual_help_fields %}
+        <div class="row mb-3">
+          <div class="col-sm-4 col-form-label">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {% if field.name in form.contextual_help_fields %}
+              <details class="d-inline-block position-relative">
+                <summary class="label-help rounded-circle border text-secondary" aria-label="Help for {{ field.label }}" title="{{ field.help_text }}">?</summary>
+                <div class="label-help-panel bg-body border rounded shadow-sm p-2 small" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>
+              </details>
+            {% endif %}
+          </div>
+          <div class="col-sm-8{% if field.field.widget.input_type == 'checkbox' %} pt-2{% endif %}">
+            {% if field.name in form.contextual_help_fields %}
+              {% bootstrap_field field show_label="skip" show_help=False wrapper_class="mb-0" %}
+            {% else %}
+              {% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}
+            {% endif %}
+          </div>
+        </div>
+      {% else %}
+        {% bootstrap_field field layout="horizontal" %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+    {% if cancel_url %}<a class="btn btn-outline-secondary oblivio-action" href="{{ cancel_url }}">Cancel</a>{% endif %}
+    <button class="btn {% if confirmation_text %}btn-danger{% else %}btn-primary{% endif %} oblivio-action" type="submit">{% if confirmation_text %}<span class="bi bi-trash" aria-hidden="true"></span> {% endif %}{{ submit_label }}</button>
+  </div>
+</form>

@@ -23,8 +23,21 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_bootstrap5",
+    "django_filters",
+    "django_tables2",
     "oblivio.apps.OblivioConfig",
 ]
+# Keep Bootstrap assets local; use the extensions only for server-side rendering.
+BOOTSTRAP5 = {
+    "horizontal_label_class": "col-sm-4",
+    "horizontal_field_class": "col-sm-8",
+    "horizontal_field_offset_class": "offset-sm-4",
+    "set_placeholder": False,
+}
+DJANGO_TABLES2_TEMPLATE = "widgets/table.html"
+DJANGO_TABLES2_TABLE_ATTRS = {"class": "table table-sm table-hover align-middle"}
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

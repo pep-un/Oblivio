@@ -4,7 +4,7 @@ This document defines technical boundaries and persistence. Functional behavior 
 
 ## 1. Application structure
 
-A single Django project and a single business application, `oblivio`, with Django 5.2 LTS (latest security patch), Python 3.12+, SQLite, Django ORM, Auth, Admin, Forms and Templates. Bootstrap 5 CSS is served locally. Render standard HTML on the server, with ordinary form submissions and redirects; no client-side framework or JavaScript dependency. Use English source names, documentation and initial UI strings, with Django translation facilities where appropriate.
+A single Django project and a single business application, `oblivio`, with Django 5.2 LTS (latest security patch), Python 3.12+, SQLite, Django ORM, Auth, Admin, Forms and Templates, with django-bootstrap5 for form rendering, django-tables2 for HTML tables and django-filter for validated query filters. These extensions are server-side Python dependencies pinned in requirements.txt; Bootstrap 5 CSS and the complete Bootstrap Icons 1.13.1 icon-font stylesheet and WOFF/WOFF2 fonts are served locally. Use the standard `bi bi-*` classes; retain the upstream MIT license in the vendor directory. No CDN is needed. Render standard HTML on the server, with ordinary form submissions and redirects; no client-side framework or JavaScript dependency. Use English source names, documentation and initial UI strings, with Django translation facilities where appropriate.
 
 For now, use Django's native development server (`runserver`) on loopback with local SQLite. Keep manage.py, configuration, the business application, templates, static assets and documentation at the repository root. Scheduled checks use Django management commands and Cron from 0.3. No queue/broker, separate business apps, API framework, headless browser or OCR engine.
 
@@ -28,6 +28,9 @@ oblivio/                    # single business app
     management/commands/    # 0.3: scheduled checking
     search/                 # 0.4: provider interfaces and implementations
 templates/
+    main.html               # shared document and navigation; includes the view's content
+    pages/                  # content specific to a screen
+    widgets/                # common forms/confirmations, filters, tables, row actions
     correspondence/         # 0.2: trusted plain-text templates
 static/
 ```
@@ -59,7 +62,7 @@ Use BigAutoField primary keys and timezone-aware timestamps; UTC storage and UTC
 |---|---|
 | User | Django AbstractUser; configure AUTH_USER_MODEL before first migration. |
 | Profile | owner FK User CASCADE; display_name CharField(120); created_at, updated_at. No unique owner constraint. |
-| ProfileAttribute | profile FK CASCADE; kind TextChoices; label CharField(120), optional; value CharField(512); active Boolean default true; created_at, updated_at. |
+| ProfileAttribute | profile FK CASCADE; kind TextChoices; value CharField(512); label CharField(120), optional; active Boolean default true; created_at, updated_at. |
 | Resource | profile FK CASCADE; url URLField(2048); created_at, updated_at. Hostname is a derived property. |
 | Match | resource FK CASCADE; attribute FK CASCADE; validation_status TextChoices; validation_at nullable; resolved_at nullable; notes TextField blank; created_at, updated_at. |
 
@@ -120,7 +123,7 @@ erDiagram
 
 - UniqueConstraint(Resource.profile, Resource.url) and UniqueConstraint(Match.resource, Match.attribute). Canonicalize conservatively: lowercase scheme and host, IDNA hostname, remove default port and fragment, normalize empty path to slash. Preserve path, query and HTTP/HTTPS distinction. Reject non-HTTP(S), userinfo, control characters and ambiguous URLs.
 - Match, attribute, resource and any linked case must share a profile. Case/organization ownership must agree. Apply cross-table checks in services/forms/admin; simple database CheckConstraints cannot enforce joined ownership.
-- Require non-empty attribute values and disallow duplicate normalized values of the same kind within a profile. Do not copy attributes onto matches. Protect referenced type/value against in-place edits.
+- Require non-empty attribute values and disallow duplicate normalized values of the same kind within a profile. Validate NFKC, casefold and collapsed whitespace equivalence in the model validation used by application and admin forms; use a database uniqueness constraint for exact duplicates. Do not store a duplicate normalized value or copy attributes onto matches. Protect referenced type/value against in-place edits.
 - Match validation status is DISCOVERED, CONFIRMED_POSITIVE or CONFIRMED_NEGATIVE. A CheckConstraint permits non-null resolved_at only for CONFIRMED_POSITIVE. Derive Match.is_resolved and Case.status from resolved_at. In 0.2+, reevaluate case eligibility after any relevant match mutation, including deletion and detachment. Clear stale resolution and record an Event in the same transaction.
 - Profile ownership cannot be changed through normal UI. Up to 0.4, resolve the sole profile server-side; provision exactly one through supported operations, and fail closed on ambiguous existing profiles. From 0.5, validate the session's current profile against the authenticated user on every request.
 - Delete resources/attributes by cascading their matches; reevaluate affected cases. Deleting a case detaches matches and cascades its events. Deleting a profile cascades its business objects. Deleting an external account clears case linkage and reevaluates affected cases. Protect organization deletion while an external account refers to it; otherwise detach associated cases. Explain data loss before deletion; support explicit removal of case history containing private comments. Backups have an operator-controlled retention policy.
@@ -132,7 +135,7 @@ Use LoginRequiredMixin and owner/profile-scoped querysets for every business vie
 
 ### Manual add-match contract
 
-Use a regular Django Form with URLField, optional notes, and required ModelMultipleChoiceField(widget=CheckboxSelectMultiple). In the form constructor, populate the attribute queryset with active attributes for the server-resolved profile. Set it on every request, including bound POST forms. Labels distinguish type, optional label and value. No hidden profile selector or JavaScript is needed.
+Use a regular Django Form with URLField, optional notes, and required ModelMultipleChoiceField(widget=CheckboxSelectMultiple). In the form constructor, populate the attribute queryset with active attributes for the server-resolved profile. Set it on every request, including bound POST forms. Checkbox labels show the attribute type, value and optional descriptive label. The descriptive label does not participate in matching or duplicate detection. No hidden profile selector or JavaScript is needed.
 
 After successful validation, a service receives the profile, canonical URL and validated attributes. Recheck ownership/activity inside transaction.atomic; create/reuse Resource, then create/reuse each unique Match in DISCOVERED state. Handle uniqueness races without overwriting existing records. Apply notes only to newly created matches. Any invalid selection or failed write rolls back the complete operation; on success use POST-redirect-GET with created/existing counts. If there are no active attributes, prompt the user to create one.
 
@@ -146,7 +149,7 @@ After successful validation, a service receives the profile, canonical URL and v
 | 0.4 | /search/ (preview, confirm, results and import selection). |
 | 0.5 | /profiles/ CRUD and explicit profile switching; /external-accounts/ CRUD. |
 
-Use standard forms and auto-escaped templates. Root redirects to the match inventory. No network request is performed by the application before 0.3. No mutation via GET. Administration is restricted to trusted operators; do not expose unrestricted business models to ordinary users through Admin.
+Render application pages through main.html. Select the included content in trusted view code, never from request parameters. Reuse the widgets for forms and confirmations, filters and table actions rather than creating a template per CRUD operation. Use standard Django forms and auto-escaped templates. Render fields with django-bootstrap5, keeping a compact help disclosure and aligned checkboxes where required. Use django-tables2 with its Bootstrap 5 responsive template, a reusable table widget for semantic row headers and reusable row actions for list views; enable sorting and pagination where the screen requires them. Apply explicit django-filter FilterSets only to already owner/profile-scoped querysets. Render filter forms inside a reusable native details/summary dropdown styled by Bootstrap, with Apply, Clear and a count of valid populated visible fields; keep invalid forms open so their errors are visible. Profile attribute filters are limited to type and active status; invalid choices show errors and no results, and values or labels must never be submitted as search parameters. Application forms use a consistent responsive Bootstrap grid with aligned labels and fields, stacking labels above inputs on narrow screens. Full-page form actions are right-aligned below the fields, with the secondary outlined Cancel link first and the primary action rightmost. Use normal-sized Bootstrap buttons except for compact table row actions. Place profile editing and deletion together below the table and filters/add-attribute on opposite sides of its toolbar; allow the groups to wrap on narrow screens. Labeled page actions use uniform widths; compact table actions use a separate uniform width. Group adjacent compact row actions with Bootstrap button groups; icons inherit the foreground color of their controls through the local Bootstrap Icons font. Root redirects to the match inventory. No network request is performed by the application before 0.3. No mutation via GET. Administration is restricted to trusted operators; do not expose unrestricted business models to ordinary users through Admin.
 
 ### Correspondence pipeline (0.2+)
 
@@ -192,3 +195,6 @@ Define a SearchProvider protocol or abstract class with search(query) returning 
 - [Django 5.2 — constraints](https://docs.djangoproject.com/en/5.2/ref/models/constraints/)
 - [OWASP — SSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 - [pypdf — text extraction](https://pypdf.readthedocs.io/en/latest/user/extract-text.html)
+- [GNOME Human Interface Guidelines — buttons](https://developer.gnome.org/hig/patterns/controls/buttons.html)
+- [GNOME Human Interface Guidelines — dialogs](https://developer.gnome.org/hig/patterns/feedback/dialogs.html)
+- [GitLab Pajamas — button alignment and order](https://design.gitlab.com/components/button/)

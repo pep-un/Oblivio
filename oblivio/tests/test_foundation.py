@@ -3,18 +3,20 @@ import subprocess
 import sys
 from pathlib import Path
 
+from django import forms
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 class ModelTests(TestCase):
-    def test_only_foundation_user_model_exists(self):
+    def test_only_models_in_current_backlog_scope_exist(self):
         self.assertEqual(
             [model.__name__ for model in apps.get_app_config("oblivio").get_models()],
-            ["User"],
+            ["User", "Profile", "ProfileAttribute"],
         )
         self.assertEqual(settings.AUTH_USER_MODEL, "oblivio.User")
 
@@ -36,14 +38,43 @@ class FoundationViewTests(TestCase):
     def test_page_and_local_stylesheet(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse("oblivio:foundation"))
+        self.assertTemplateUsed(response, "main.html")
+        self.assertTemplateUsed(response, "pages/foundation.html")
         self.assertContains(response, "Corresponding source code")
         self.assertContains(response, "https://example.org/source")
         self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")
+        self.assertContains(response, "/static/vendor/bootstrap-icons/bootstrap-icons.min.css")
         self.assertNotContains(response, "cdn.jsdelivr.net")
         self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertIsNotNone(finders.find("vendor/bootstrap/bootstrap.min.css"))
+
+    def test_action_styles_preserve_button_sizes(self):
+        css_path = finders.find("oblivio.css")
+        self.assertIsNotNone(css_path)
+        css = Path(css_path).read_text()
+        self.assertNotIn("mask-image", css)
+        self.assertIn(".oblivio-action", css)
+        self.assertIn("inline-size: 10rem", css)
+        self.assertIn(".btn-group-sm > .btn", css)
+        self.assertIn("inline-size: 2rem", css)
+
+    def test_local_bootstrap_icons_and_license(self):
+        css_path = finders.find("vendor/bootstrap-icons/bootstrap-icons.min.css")
+        self.assertIsNotNone(css_path)
+        css = Path(css_path).read_text()
+        self.assertIn("@font-face", css)
+        self.assertIn("font-family:bootstrap-icons", css)
+        for name in ("pencil", "trash", "plus-lg", "chevron-down"):
+            self.assertIn(f".bi-{name}::before", css)
+        for extension, signature in (("woff2", b"wOF2"), ("woff", b"wOFF")):
+            font = f"fonts/bootstrap-icons.{extension}"
+            self.assertIn(f'url("{font}?', css)
+            font_path = finders.find(f"vendor/bootstrap-icons/{font}")
+            self.assertIsNotNone(font_path)
+            self.assertEqual(Path(font_path).read_bytes()[:4], signature)
+        self.assertIsNotNone(finders.find("vendor/bootstrap-icons/LICENSE"))
 
     def test_invalid_host_is_rejected(self):
         response = self.client.get("/", HTTP_HOST="invalid.example")
@@ -112,3 +143,56 @@ class ConfigurationTests(SimpleTestCase):
             "assert not settings.SECURE_SSL_REDIRECT"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class WidgetTests(SimpleTestCase):
+    def test_filter_widget_renders_fields_from_any_filter_form(self):
+        class ExampleFilterForm(forms.Form):
+            category = forms.ChoiceField(choices=(("first", "First"),))
+            status = forms.ChoiceField(choices=(("open", "Open"),))
+
+        html = render_to_string("widgets/filters.html", {
+            "filter": {"form": ExampleFilterForm()},
+            "filter_url": "/example/",
+            "filter_label": "Filter examples",
+        })
+        self.assertIn('<details class="dropdown filter-dropdown d-inline-block">', html)
+        self.assertIn('<summary class="btn btn-outline-secondary dropdown-toggle">', html)
+        self.assertIn('class="dropdown-menu filter-panel shadow-sm p-3 mt-1"', html)
+        self.assertIn('action="/example/"', html)
+        self.assertIn('aria-label="Filter examples"', html)
+        self.assertIn('>Apply</button>', html)
+        self.assertIn('>Clear</a>', html)
+        self.assertNotIn('text-bg-primary ms-1', html)
+        self.assertIn('name="category"', html)
+        self.assertIn('name="status"', html)
+        self.assertIn('href="/example/"', html)
+        self.assertNotIn('name="kind"', html)
+        self.assertNotIn('name="active"', html)
+
+
+    def test_filter_widget_counts_valid_visible_filters_including_zero(self):
+        class ExampleFilterForm(forms.Form):
+            category = forms.ChoiceField(
+                choices=(("", "All"), ("first", "First")), required=False, initial="first"
+            )
+            status = forms.TypedChoiceField(
+                choices=(("", "All"), ("false", "Inactive")), required=False,
+                coerce=lambda value: value == "true",
+            )
+            quantity = forms.IntegerField(required=False)
+            sort = forms.CharField(widget=forms.HiddenInput, required=False)
+
+        form = ExampleFilterForm({
+            "category": "first", "status": "false", "quantity": "0", "sort": "name",
+        })
+        html = render_to_string("widgets/filters.html", {
+            "filter": {"form": form},
+            "filter_url": "/example/",
+            "filter_label": "Filter examples",
+        })
+        self.assertIn(
+            '<span class="badge rounded-pill text-bg-primary ms-1">3'
+            '<span class="visually-hidden"> active filters</span></span>', html
+        )
+        self.assertNotIn(' open>', html)

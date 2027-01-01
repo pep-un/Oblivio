@@ -1,0 +1,49 @@
+/* Equal widths for labeled actions; compact icon-only groups remain compact. */
+.oblivio-action {
+    inline-size: 10rem;
+    max-inline-size: 100%;
+}
+
+.btn-group-sm > .btn {
+    inline-size: 2rem;
+}
+
+.label-help {
+    display: inline-flex;
+    width: 1.25rem;
+    height: 1.25rem;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.label-help-panel {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 100%;
+    z-index: 3;
+    width: 12rem;
+    max-width: 70vw;
+}
+
+/* A native disclosure supplies the dropdown interaction without JavaScript. */
+.filter-dropdown > summary {
+    list-style: none;
+}
+
+.filter-dropdown > summary::-webkit-details-marker {
+    display: none;
+}
+
+.filter-dropdown[open] > .dropdown-menu {
+    display: block;
+}
+
+.filter-panel {
+    width: min(20rem, calc(100vw - 2rem));
+    min-width: 0;
+    max-height: min(70vh, 30rem);
+    overflow-y: auto;
+}

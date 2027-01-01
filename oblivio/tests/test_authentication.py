@@ -27,9 +27,14 @@ class AuthenticationTests(TestCase):
 
     def test_login_form_is_rendered(self):
         response = self.client.get(reverse("login"))
+        self.assertTemplateUsed(response, "main.html")
+        self.assertTemplateUsed(response, "widgets/form.html")
+        self.assertContains(response, '<title>Log in | Oblivio</title>', html=True)
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertContains(response, 'class="col-sm-4 col-form-label"', count=2)
+        self.assertContains(response, 'class="form-control"', count=2)
 
     def test_valid_credentials_authenticate_only_the_account(self):
         response = self.client.post(
@@ -41,6 +46,22 @@ class AuthenticationTests(TestCase):
         self.assertContains(response, self.alice.username)
         self.assertNotContains(response, self.bob.username)
         self.assertNotContains(response, reverse("admin:index"))
+
+    def test_user_navigation_contains_profile_and_post_logout_menu(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("oblivio:foundation"))
+        body = response.content.decode()
+        menu = body.split('<details ', 1)[1].split('</details>', 1)[0]
+        self.assertIn(self.alice.username, menu)
+        self.assertIn("rounded-circle", menu)
+        self.assertIn('class="bi bi-chevron-down flex-shrink-0"', menu)
+        self.assertIn('aria-hidden="true"></span>', menu)
+        self.assertNotIn(".svg", menu)
+        self.assertNotIn('summary class="btn', menu)
+        self.assertIn(f'href="{reverse("oblivio:profile")}"', menu)
+        self.assertIn(f'method="post" action="{reverse("logout")}"', menu)
+        self.assertIn('name="csrfmiddlewaretoken"', menu)
+        self.assertNotIn(reverse("admin:index"), menu)
 
     def test_invalid_or_inactive_credentials_do_not_authenticate(self):
         for username, password in (

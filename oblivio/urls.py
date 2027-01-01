@@ -1,9 +1,23 @@
 from django.urls import path
 
-from .views import FoundationView
+from .views import (
+    FoundationView,
+    ProfileAttributeCreateView,
+    ProfileAttributeDeleteView,
+    ProfileAttributeUpdateView,
+    ProfileDeleteView,
+    ProfileUpdateView,
+    ProfileView,
+)
 
 app_name = "oblivio"
 
 urlpatterns = [
     path("", FoundationView.as_view(), name="foundation"),
+    path("profile/", ProfileView.as_view(), name="profile"),
+    path("profile/edit/", ProfileUpdateView.as_view(), name="profile-edit"),
+    path("profile/delete/", ProfileDeleteView.as_view(), name="profile-delete"),
+    path("profile/attributes/new/", ProfileAttributeCreateView.as_view(), name="attribute-create"),
+    path("profile/attributes/<int:pk>/edit/", ProfileAttributeUpdateView.as_view(), name="attribute-edit"),
+    path("profile/attributes/<int:pk>/delete/", ProfileAttributeDeleteView.as_view(), name="attribute-delete"),
 ]
