@@ -1,15 +1,8 @@
 from django import forms
-from django.db.models import Q
 
-from .models import Match, Profile, ProfileAttribute
+from .models import Match, ProfileAttribute, Resource
 from .resource_urls import canonicalize_url
-from .services import resource_revision
-
-
-class ProfileForm(forms.ModelForm):
-    class Meta:
-        model = Profile
-        fields = ["display_name"]
+from .services import resource_revision, update_resource_matches
 
 
 class ProfileAttributeForm(forms.ModelForm):
@@ -38,19 +31,16 @@ class MatchAttributeChoiceField(forms.ModelMultipleChoiceField):
         return label
 
 
-class ResourceMatchForm(forms.Form):
+class ResourceMatchForm(forms.ModelForm):
+    class Meta:
+        model = Resource
+        fields = ["url"]
+
     url = ResourceURLField(label="URL", max_length=2048)
     attributes = MatchAttributeChoiceField(
         queryset=ProfileAttribute.objects.none(), widget=forms.CheckboxSelectMultiple,
         label="Personal data", help_text="Select every attribute exposed at this URL.",
     )
-
-    def __init__(self, *args, profile, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["attributes"].queryset = (
-            ProfileAttribute.objects.active_for_profile(profile).order_by("kind", "value", "pk")
-            if profile is not None else ProfileAttribute.objects.none()
-        )
 
 
 class MatchCreateForm(ResourceMatchForm):
@@ -59,63 +49,93 @@ class MatchCreateForm(ResourceMatchForm):
     )
     field_order = ["url", "notes", "attributes"]
 
+    def __init__(self, *args, profile, **kwargs):
+        super().__init__(*args, **kwargs)
+        if profile:
+            choices = ProfileAttribute.objects.active_for_profile(profile)
+            self.fields["attributes"].queryset = choices.order_by("kind", "value", "pk")
+
 
 class MatchRevisionForm(forms.Form):
     revision = forms.RegexField(regex=r"^[a-f0-9]{64}$", widget=forms.HiddenInput, max_length=64)
 
 
-class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
-    confirm_removals = forms.BooleanField(
-        required=False,
-        label="Confirm deletion of unchecked matches and their notes/history",
-    )
-
-    def __init__(self, *args, instance, profile, matches, **kwargs):
-        self.instance = instance
-        self.existing_ids = {match.attribute_id for match in matches}
-        initial = {
-            "url": instance.url,
-            "attributes": sorted(self.existing_ids),
-            "revision": resource_revision(instance, matches),
-        }
-        initial.update(kwargs.pop("initial", {}))
-        super().__init__(*args, profile=profile, initial=initial, **kwargs)
-        self.fields["url"].help_text = (
-            "Changing the URL clears previous removal dates and resets unchanged validations to Discovered. Choose a different status below or use bulk validation to explicitly set a status."
-        )
-        self.fields["attributes"].help_text = (
-            "Checked attributes remain associated; newly checked attributes create discovered matches. Unchecked matches are permanently deleted."
-        )
-        self.fields["attributes"].queryset = (
-            ProfileAttribute.objects.filter(profile=profile)
-            .filter(Q(active=True) | Q(pk__in=self.existing_ids))
-            .order_by("kind", "value", "pk")
-        )
-
-    def clean(self):
-        cleaned = super().clean()
-        attributes = cleaned.get("attributes")
-        if attributes is not None and (
-            self.existing_ids - {attribute.pk for attribute in attributes}
-        ) and not cleaned.get("confirm_removals"):
-            self.add_error("confirm_removals", "Confirm the permanent deletion of unchecked matches.")
-        return cleaned
-
-
-class MatchRowForm(forms.Form):
-    match_id = forms.IntegerField(widget=forms.HiddenInput)
+class MatchRowForm(forms.ModelForm):
     bulk_selected = forms.BooleanField(required=False, label="Select for bulk validation")
-    validation_status = forms.ChoiceField(label="Validation", choices=Match.ValidationStatus.choices)
     notes = forms.CharField(required=False, strip=False, widget=forms.Textarea(attrs={"rows": 2}))
 
+    class Meta:
+        model = Match
+        fields = ["validation_status", "notes"]
+        labels = {"validation_status": "Validation"}
 
-class BulkValidationForm(forms.Form):
-    status = forms.ChoiceField(
+
+class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
+    confirm_removals = forms.BooleanField(
+        required=False, label="Confirm deletion of unchecked matches and their notes/history",
+    )
+    bulk_status = forms.ChoiceField(
         required=False, label="Bulk validation",
         choices=[("", "No bulk change"), *Match.ValidationStatus.choices],
         help_text="Overrides individual validation for selected retained rows when you save.",
     )
-    all_matches = forms.BooleanField(required=False, label="Apply to all retained matches")
+    bulk_all = forms.BooleanField(required=False, label="Apply to all retained matches")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        resource = self.instance
+        matches = resource.matches.for_profile(resource.profile).select_related(
+            "attribute", "resource"
+        ).order_by("pk")
+        count = matches.count()
+        formset = forms.inlineformset_factory(
+            Resource, Match, form=MatchRowForm, extra=0, can_delete=False, edit_only=True,
+            max_num=count, absolute_max=count, validate_max=True,
+        )
+        self.rows = formset(self.data if self.is_bound else None, instance=resource, queryset=matches)
+        existing = self.rows.get_queryset()
+        self.initial["attributes"] = [m.attribute_id for m in existing]
+        self.initial["revision"] = resource_revision(resource, existing)
+        self.fields["url"].help_text = (
+            "Changing the URL clears previous removal dates and resets unchanged validations to Discovered."
+        )
+        self.fields["attributes"].help_text = (
+            "Checked attributes remain associated. Unchecked matches are permanently deleted."
+        )
+        self.fields["attributes"].queryset = ProfileAttribute.objects.selectable(
+            resource.profile, self.initial["attributes"],
+        ).order_by("kind", "value", "pk")
+        for row in self.rows:
+            # Django binds instances from this resource. Check the complete ordered ID
+            # list below instead of looking up each submitted ID again in the database.
+            row.fields["id"] = forms.IntegerField(initial=row.instance.pk, widget=forms.HiddenInput)
+            if row.instance.pk:
+                for field in row.visible_fields():
+                    field.field.widget.attrs["aria-label"] = f"{field.label} — {row.instance.attribute}"
+
+    def clean(self):
+        data = super().clean()
+        if not self.rows.is_valid():
+            raise forms.ValidationError("Check the match rows and reload if the selection changed.")
+        expected = [m.pk for m in self.rows.get_queryset()]
+        submitted = [row.get("id") for row in self.rows.cleaned_data]
+        if self.rows.initial_form_count() != len(expected) or submitted != expected:
+            raise forms.ValidationError("The match selection has changed. Reload the page before saving.")
+        if "attributes" in data and not data.get("confirm_removals"):
+            if set(self.initial["attributes"]) - {a.pk for a in data["attributes"]}:
+                self.add_error("confirm_removals", "Confirm the permanent deletion of unchecked matches.")
+        return data
+
+    def save(self, commit=True):
+        resource = super().save(commit=False)
+        if not commit:
+            return resource
+        # Apply the inline edits, association changes and bulk decisions atomically.
+        resource.edit_counts = update_resource_matches(
+            profile=resource.profile, resource_id=resource.pk,
+            rows={r["id"]: r for r in self.rows.cleaned_data}, **self.cleaned_data,
+        )
+        return resource
 
 
 class MatchQuickValidationForm(MatchRevisionForm):

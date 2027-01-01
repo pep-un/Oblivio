@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.urls import reverse
 
 from .resource_urls import canonicalize_url
 
@@ -28,6 +29,10 @@ class Profile(models.Model):
 class ProfileAttributeQuerySet(models.QuerySet):
     def active_for_profile(self, profile):
         return self.filter(profile=profile, active=True)
+
+    def selectable(self, profile, linked_ids):
+        """Inactive attributes may only be retained on their existing resource."""
+        return self.filter(models.Q(active=True) | models.Q(pk__in=linked_ids), profile=profile)
 
 
 def normalize_attribute_value(value):
@@ -128,6 +133,13 @@ class Resource(models.Model):
         return self.hostname or "Resource"
 
 
+class MatchQuerySet(models.QuerySet):
+    def for_profile(self, profile):
+        if profile is None:
+            return self.none()
+        return self.filter(resource__profile=profile, attribute__profile=profile)
+
+
 class Match(models.Model):
     class ValidationStatus(models.TextChoices):
         DISCOVERED = "discovered", "Discovered"
@@ -147,6 +159,8 @@ class Match(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = MatchQuerySet.as_manager()
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -161,6 +175,9 @@ class Match(models.Model):
             ),
         ]
         indexes = [models.Index(fields=["resource", "validation_status"])]
+
+    def get_absolute_url(self):
+        return reverse("oblivio:match-detail", args=[self.pk])
 
     @property
     def is_resolved(self):

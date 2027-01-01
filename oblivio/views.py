@@ -1,9 +1,9 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.messages.views import SuccessMessageMixin
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, OperationalError, transaction
-from django.forms import formset_factory
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
@@ -14,15 +14,14 @@ from django_tables2 import SingleTableView
 
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
-    BulkValidationForm, MatchCreateForm, MatchQuickValidationForm, MatchResolutionForm, MatchRevisionForm,
-    MatchRowForm, ProfileAttributeForm,
-    ProfileForm, ResourceEditForm,
+    MatchCreateForm, MatchQuickValidationForm, MatchResolutionForm, MatchRevisionForm,
+    ProfileAttributeForm, ResourceEditForm,
 )
 from .mixins import FormPageMixin, OwnerScopedQuerySetMixin
 from .models import Match, Profile, ProfileAttribute, Resource
 from .services import (
     confirm_discovered_match, create_matches, delete_match, resource_revision,
-    update_match_resolution, update_resource_matches,
+    update_match_resolution,
 )
 from .tables import MatchTable, ProfileAttributeTable
 
@@ -49,13 +48,13 @@ def require_current_profile(user):
     return profile
 
 
-class ProfileView(LoginRequiredMixin, FormPageMixin, FormView):
-    http_method_names = ["get", "post", "head", "options"]
+class ProfileView(LoginRequiredMixin, FormPageMixin, CreateView):
     page_title = "Profile"
     page_heading = "Create your profile"
     submit_label = "Create profile"
     heading_compact = True
-    form_class = ProfileForm
+    model = Profile
+    fields = ["display_name"]
     success_url = reverse_lazy("oblivio:profile")
 
     @cached_property
@@ -65,39 +64,18 @@ class ProfileView(LoginRequiredMixin, FormPageMixin, FormView):
     def get_template_names(self):
         return ["pages/profile.html"] if self.profile else super().get_template_names()
 
-    def get_form_kwargs(self):
-        return super().get_form_kwargs() | {"instance": Profile(owner=self.request.user)}
-
     def get_context_data(self, **kwargs):
         context = super().get_context_data(profile=self.profile, **kwargs)
         if self.profile is None:
             return context
 
-        # Scope the queryset before applying any user-controlled filter.
-        attribute_filter = ProfileAttributeFilter(
-            self.request.GET or None, queryset=self.profile.attributes.all()
-        )
-        invalid = attribute_filter.is_bound and not attribute_filter.is_valid()
-        attributes = sorted(
-            attribute_filter.queryset.none() if invalid else attribute_filter.qs,
-            key=lambda attribute: (
-                attribute.get_kind_display().casefold(),
-                not attribute.active,
-                attribute.value.casefold(),
-                attribute.pk,
-            ),
-        )
-        filtered = attribute_filter.is_bound and (
-            invalid or attribute_filter.form.has_changed()
-        )
-        context.update(
-            attribute_filter=attribute_filter,
-            attributes_table=ProfileAttributeTable(
-                attributes,
-                empty_text=(
-                    "No attributes match these filters." if filtered else "No attributes yet."
-                ),
-            ),
+        filters = ProfileAttributeFilter(self.request.GET or None, queryset=self.profile.attributes.all())
+        attributes = sorted(filters.qs, key=lambda a: (
+            a.get_kind_display().casefold(), not a.active, a.value.casefold(), a.pk,
+        ))
+        context["attribute_filter"] = filters
+        context["attributes_table"] = ProfileAttributeTable(
+            attributes, empty_text="No attributes match these filters." if filters.has_filters else "No attributes yet.",
         )
         return context
 
@@ -108,90 +86,70 @@ class ProfileView(LoginRequiredMixin, FormPageMixin, FormView):
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
-        form.save()
+        form.instance.owner = self.request.user
         return super().form_valid(form)
 
 
-class ProfileUpdateView(LoginRequiredMixin, FormPageMixin, UpdateView):
-    http_method_names = ["get", "post", "head", "options"]
+class CurrentProfileMixin(LoginRequiredMixin, FormPageMixin):
     model = Profile
-    form_class = ProfileForm
+    cancel_url = success_url = reverse_lazy("oblivio:profile")
+
+    def get_object(self, queryset=None):
+        return require_current_profile(self.request.user)
+
+
+class ProfileUpdateView(CurrentProfileMixin, UpdateView):
+    fields = ["display_name"]
     page_heading = "Edit profile name"
     heading_compact = True
-    cancel_url = success_url = reverse_lazy("oblivio:profile")
-
-    def get_object(self, queryset=None):
-        return require_current_profile(self.request.user)
 
 
-class ProfileDeleteView(LoginRequiredMixin, FormPageMixin, DeleteView):
-    http_method_names = ["get", "post", "head", "options"]
-    model = Profile
+class ProfileDeleteView(CurrentProfileMixin, DeleteView):
     page_heading = submit_label = "Delete profile"
-    cancel_url = success_url = reverse_lazy("oblivio:profile")
 
-    def get_object(self, queryset=None):
-        return require_current_profile(self.request.user)
-
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(
-            confirmation_text=(
-                f"Delete “{self.object.display_name}” and all its personal information and exposure records? "
-                "This cannot be undone."
-            ),
-            **kwargs,
+    def confirmation_text(self):
+        return (
+            f"Delete “{self.object.display_name}” and all its personal information and exposure records? "
+            "This cannot be undone."
         )
 
 
-class ProfileAttributeCreateView(LoginRequiredMixin, FormPageMixin, CreateView):
-    http_method_names = ["get", "post", "head", "options"]
-    model = ProfileAttribute
-    form_class = ProfileAttributeForm
-    page_title = "Personal information"
-    page_heading = "Add attribute"
-    cancel_url = success_url = reverse_lazy("oblivio:profile")
-
-    def get_form_kwargs(self):
-        attribute = ProfileAttribute(profile=require_current_profile(self.request.user))
-        return super().get_form_kwargs() | {"instance": attribute}
-
-    @transaction.atomic
-    def post(self, request, *args, **kwargs):
-        return super().post(request, *args, **kwargs)
-
-
-class ProfileAttributeObjectMixin(OwnerScopedQuerySetMixin):
-    http_method_names = ["get", "post", "head", "options"]
+class AttributeMixin(OwnerScopedQuerySetMixin, FormPageMixin):
     model = ProfileAttribute
     owner_lookup = "profile__owner_id"
     cancel_url = success_url = reverse_lazy("oblivio:profile")
 
     def get_queryset(self):
-        return super().get_queryset().filter(
-            profile=require_current_profile(self.request.user)
-        )
-
-
-class ProfileAttributeUpdateView(ProfileAttributeObjectMixin, FormPageMixin, UpdateView):
-    form_class = ProfileAttributeForm
-    page_title = "Personal information"
-    page_heading = "Edit attribute"
+        return super().get_queryset().filter(profile=require_current_profile(self.request.user))
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
         return super().post(request, *args, **kwargs)
 
 
-class ProfileAttributeDeleteView(ProfileAttributeObjectMixin, FormPageMixin, DeleteView):
+class ProfileAttributeCreateView(AttributeMixin, CreateView):
+    form_class = ProfileAttributeForm
+    page_title = "Personal information"
+    page_heading = "Add attribute"
+
+    def get_form_kwargs(self):
+        attribute = ProfileAttribute(profile=require_current_profile(self.request.user))
+        return super().get_form_kwargs() | {"instance": attribute}
+
+
+class ProfileAttributeUpdateView(AttributeMixin, UpdateView):
+    form_class = ProfileAttributeForm
+    page_title = "Personal information"
+    page_heading = "Edit attribute"
+
+
+class ProfileAttributeDeleteView(AttributeMixin, DeleteView):
     page_heading = submit_label = "Delete attribute"
 
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(
-            confirmation_text=(
-                f"Delete the {self.object.get_kind_display()} attribute “{self.object.value}”? "
-                "Any linked matches will also be deleted. This cannot be undone."
-            ),
-            **kwargs,
+    def confirmation_text(self):
+        return (
+            f"Delete the {self.object.get_kind_display()} attribute “{self.object.value}”? "
+            "Any linked matches will also be deleted. This cannot be undone."
         )
 
 
@@ -204,12 +162,7 @@ class MatchQuerySetMixin(OwnerScopedQuerySetMixin):
         return get_current_profile(self.request.user)
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        if self.profile is None:
-            return queryset.none()
-        return queryset.filter(
-            resource__profile=self.profile, attribute__profile=self.profile
-        ).select_related("resource", "attribute")
+        return super().get_queryset().for_profile(self.profile).select_related("resource", "attribute")
 
 
 class MatchListView(MatchQuerySetMixin, SingleTableView):
@@ -219,15 +172,10 @@ class MatchListView(MatchQuerySetMixin, SingleTableView):
     def get_queryset(self):
         queryset = super().get_queryset().order_by("-created_at", "-pk")
         self.match_filter = MatchFilter(self.request.GET or None, queryset=queryset)
-        if self.match_filter.is_bound and not self.match_filter.is_valid():
-            return queryset.none()
         return self.match_filter.qs
 
     def get_table_kwargs(self):
-        filtered = self.match_filter.is_bound and (
-            not self.match_filter.is_valid() or self.match_filter.form.has_changed()
-        )
-        return {"empty_text": "No matches match these filters." if filtered else "No matches yet."}
+        return {"empty_text": "No matches match these filters."} if self.match_filter.has_filters else {}
 
     def get_table(self, **kwargs):
         # Keep the page size fixed; django-tables2's default RequestConfig also
@@ -286,7 +234,7 @@ class ResourceQuerySetMixin(OwnerScopedQuerySetMixin):
         return require_current_profile(self.request.user)
 
     def get_queryset(self):
-        return super().get_queryset().filter(profile=self.profile)
+        return super().get_queryset().filter(profile=self.profile).select_related("profile")
 
 
 class ResourceDetailView(ResourceQuerySetMixin, DetailView):
@@ -302,17 +250,20 @@ class ResourceDetailView(ResourceQuerySetMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         resource = self.object
-        matches = resource.matches.filter(
-            attribute__profile_id=resource.profile_id
-        ).select_related("attribute").order_by("pk")
+        matches = resource.matches.for_profile(self.profile).select_related("attribute").order_by("pk")
         return super().get_context_data(
             resource_matches=matches, selected_id=self.kwargs["pk"] if self.by_match else None,
             **kwargs,
         )
 
 
-class MatchWriteMixin:
+class MatchWriteMixin(SuccessMessageMixin):
     """Handle errors after the service transaction has rolled back."""
+
+    http_method_names = ["get", "post", "head", "options"]
+
+    def save_matches(self, form):
+        return super().form_valid(form)
 
     def form_valid(self, form):
         try:
@@ -327,38 +278,18 @@ class MatchWriteMixin:
 
 
 class MatchResolutionView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, UpdateView):
+    template_name = "pages/match_resolution.html"
     form_class = MatchResolutionForm
-    http_method_names = ["get", "post", "head", "options"]
     heading_compact = True
 
-    def get_object(self, queryset=None):
-        match = super().get_object(queryset)
-        if not match.is_positive:
-            raise Http404("Resolution unavailable.")
-        return match
+    def get_queryset(self):
+        return super().get_queryset().filter(validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
 
-    @property
     def page_heading(self):
         return "Reopen match" if self.object.is_resolved else "Mark match removed"
 
-    @property
     def submit_label(self):
         return "Reopen" if self.object.is_resolved else "Mark removed"
-
-    @property
-    def cancel_url(self):
-        return self.get_success_url()
-
-    def get_success_url(self):
-        return reverse_lazy("oblivio:match-detail", args=[self.object.pk])
-
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(
-            form_notice=f"{self.object.attribute.get_kind_display()} at {self.object.resource.url}",
-            form_notice_url=self.get_success_url(),
-            form_notice_link="Match details",
-            **kwargs,
-        )
 
     def save_matches(self, form):
         update_match_resolution(profile=self.profile, match_id=self.object.pk, **form.cleaned_data)
@@ -368,27 +299,19 @@ class MatchResolutionView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, Up
 
 class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, DeleteView):
     form_class = MatchRevisionForm
-    http_method_names = ["get", "post", "head", "options"]
     page_heading = submit_label = "Delete match"
     success_url = reverse_lazy("oblivio:match-list")
-
-    @property
-    def cancel_url(self):
-        return reverse_lazy("oblivio:match-detail", args=[self.object.pk])
 
     def get_initial(self):
         return super().get_initial() | {
             "revision": resource_revision(self.object.resource, [self.object])
         }
 
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(
-            confirmation_text=(
-                f"Delete the {self.object.attribute.get_kind_display()} match at "
-                f"{self.object.resource.url}? Its notes and validation/removal state "
-                "will be permanently deleted. The URL, profile attribute and other matches remain."
-            ),
-            **kwargs,
+    def confirmation_text(self):
+        return (
+            f"Delete the {self.object.attribute.get_kind_display()} match at "
+            f"{self.object.resource.url}? Its notes and validation/removal state "
+            "will be permanently deleted. The URL, profile attribute and other matches remain."
         )
 
     def save_matches(self, form):
@@ -397,94 +320,33 @@ class MatchDeleteView(MatchWriteMixin, MatchQuerySetMixin, FormPageMixin, Delete
         return redirect(self.success_url)
 
 
-class MatchEditRedirectView(MatchQuerySetMixin, DetailView):
+class MatchEditRedirectView(MatchQuerySetMixin, SingleObjectMixin, RedirectView):
     """Keep the former match edit URL as a scoped entry to the resource editor."""
 
     http_method_names = ["get", "head", "options"]
 
-    def get(self, request, *args, **kwargs):
-        match = self.get_object()
-        return redirect("oblivio:resource-edit", pk=match.resource_id)
+    def get_redirect_url(self, *args, **kwargs):
+        return reverse("oblivio:resource-edit", args=[self.get_object().resource_id])
 
 
 class ResourceEditView(MatchWriteMixin, ResourceQuerySetMixin, UpdateView):
     template_name = "pages/resource_edit.html"
     form_class = ResourceEditForm
-    http_method_names = ["get", "post", "head", "options"]
 
-    def get_object(self, queryset=None):
-        resource = super().get_object(queryset)
-        # Changing a URL must not affect an inconsistent foreign association.
-        if resource.matches.exclude(attribute__profile=self.profile).exists():
-            raise Http404("Resource unavailable.")
-        return resource
+    def get_queryset(self):
+        # Exclude an entire resource if even one linked attribute belongs elsewhere.
+        inconsistent = Match.objects.exclude(attribute__profile=self.profile)
+        return super().get_queryset().exclude(matches__in=inconsistent)
 
-    @cached_property
-    def matches(self):
-        return list(self.object.matches.select_related("attribute").order_by("pk"))
+    def get_success_url(self):
+        return reverse("oblivio:resource-edit", args=[self.object.pk])
 
-    def get_form_kwargs(self):
-        return super().get_form_kwargs() | {"profile": self.profile, "matches": self.matches}
-
-    @cached_property
-    def match_formset(self):
-        count = len(self.matches)
-        formset_class = formset_factory(
-            MatchRowForm, extra=0, max_num=count, absolute_max=count, validate_max=True
-        )
-        return formset_class(
-            self.request.POST if self.request.method == "POST" else None,
-            prefix="matches",
-            initial=[
-                {"match_id": m.pk, "validation_status": m.validation_status, "notes": m.notes}
-                for m in self.matches
-            ],
-        )
-
-    @cached_property
-    def bulk_form(self):
-        return BulkValidationForm(
-            self.request.POST if self.request.method == "POST" else None,
-            prefix="bulk",
-        )
-
-    def get_context_data(self, **kwargs):
-        rows = list(zip(self.matches, self.match_formset.forms))
-        for match, row in rows:
-            attribute = match.attribute.get_kind_display()
-            for field in row.visible_fields():
-                field.field.widget.attrs["aria-label"] = f"{field.label} — {attribute}"
-        return super().get_context_data(
-            match_formset=self.match_formset,
-            match_rows=rows,
-            resource_matches=self.matches,
-            bulk_form=self.bulk_form,
-            **kwargs,
-        )
-
-    def save_matches(self, form):
-        valid_rows = self.match_formset.is_valid()
-        valid_bulk = self.bulk_form.is_valid()
-        if not (valid_rows and valid_bulk):
-            return self.form_invalid(form)
-        rows = [row.cleaned_data for row in self.match_formset.forms]
-        if [row.get("match_id") for row in rows] != [m.pk for m in self.matches]:
-            raise ValidationError("The match selection has changed. Reload the page before saving.")
-        created, removed, updated = update_resource_matches(
-            profile=self.profile, resource_id=self.object.pk,
-            **form.cleaned_data,
-            rows={row["match_id"]: row for row in rows},
-            bulk_status=self.bulk_form.cleaned_data["status"],
-            bulk_all=self.bulk_form.cleaned_data["all_matches"],
-        )
-        messages.success(
-            self.request, f"Matches saved: {created} added, {removed} removed, {updated} updated."
-        )
-        return redirect("oblivio:resource-edit", pk=self.object.pk)
+    def get_success_message(self, cleaned_data):
+        return "Matches saved: %s added, %s removed, %s updated." % self.object.edit_counts
 
 
 class MatchCreateView(MatchWriteMixin, LoginRequiredMixin, FormPageMixin, FormView):
-    http_method_names = ["get", "post", "head", "options"]
+    template_name = "pages/match_create.html"
     form_class = MatchCreateForm
     page_heading = "Add matches"
     submit_label = "Add matches"
@@ -497,25 +359,9 @@ class MatchCreateView(MatchWriteMixin, LoginRequiredMixin, FormPageMixin, FormVi
     def get_form_kwargs(self):
         return super().get_form_kwargs() | {"profile": self.profile}
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        if self.profile is None:
-            context.update(
-                form_notice="Create your profile before adding matches.",
-                form_notice_url=reverse_lazy("oblivio:profile"),
-                form_notice_link="Create profile",
-            )
-        elif not context["form"].fields["attributes"].queryset.exists():
-            context.update(
-                form_notice="Add or activate at least one personal data attribute before adding matches.",
-                form_notice_url=reverse_lazy("oblivio:profile"),
-                form_notice_link="Manage attributes",
-            )
-        return context
-
     def save_matches(self, form):
         if self.profile is None:
             raise ValidationError("Create your profile before adding matches.")
         created, existing = create_matches(profile=self.profile, **form.cleaned_data)
-        messages.success(self.request, f"Matches created: {created}. Already existing: {existing}.")
-        return redirect(self.get_success_url())
+        self.success_message = f"Matches created: {created}. Already existing: {existing}."
+        return super().save_matches(form)

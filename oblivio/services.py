@@ -2,7 +2,6 @@ from secrets import compare_digest
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -17,25 +16,27 @@ def _check_profile(profile: Profile) -> None:
         raise ValidationError("The current profile is no longer available.")
 
 
+def _checked_attributes(profile, attributes, linked_ids=()):
+    """Recheck form choices under the transaction before creating or moving associations."""
+    ids = {attribute.pk for attribute in attributes}
+    if not ids or None in ids:
+        raise ValidationError("Select at least one personal data attribute.")
+    allowed = ProfileAttribute.objects.select_for_update().selectable(profile, linked_ids)
+    selected = allowed.order_by("pk").in_bulk(ids)
+    if selected.keys() != ids:
+        raise ValidationError("One or more selected attributes are no longer available.")
+    return selected
+
+
 @transaction.atomic
 def create_matches(*, profile: Profile, url: str, attributes, notes: str = "") -> tuple[int, int]:
-    """Create missing matches as one unit; return (created, existing)."""
+    """Create missing matches as one unit and return created and existing counts."""
     canonical_url = canonicalize_url(url)
-    attribute_ids = {attribute.pk for attribute in attributes}
-    if not attribute_ids or None in attribute_ids:
-        raise ValidationError("Select at least one active attribute.")
-    # Recheck the profile and all choices; a bound form may have become stale.
     _check_profile(profile)
-    selected = list(
-        ProfileAttribute.objects.active_for_profile(profile)
-        .select_for_update().filter(pk__in=attribute_ids).order_by("pk")
-    )
-    if len(selected) != len(attribute_ids):
-        raise ValidationError("One or more selected attributes are no longer available.")
-
+    selected = _checked_attributes(profile, attributes)
     resource, _ = Resource.objects.get_or_create(profile=profile, url=canonical_url)
     created_count = 0
-    for attribute in selected:
+    for attribute in selected.values():
         _, created = Match.objects.get_or_create(
             resource=resource, attribute=attribute, defaults={"notes": notes}
         )
@@ -96,17 +97,8 @@ def update_resource_matches(
     if set(rows) != {match.pk for match in existing}:
         raise ValidationError("The match selection has changed. Reload the page.")
 
-    attribute_ids = {attribute.pk for attribute in attributes}
     existing_ids = {match.attribute_id for match in existing}
-    if not attribute_ids or None in attribute_ids:
-        raise ValidationError("Select at least one personal data attribute.")
-    allowed_ids = set(
-        ProfileAttribute.objects.select_for_update().filter(profile=profile, pk__in=attribute_ids)
-        .filter(Q(active=True) | Q(pk__in=existing_ids)).values_list("pk", flat=True)
-    )
-    if allowed_ids != attribute_ids:
-        raise ValidationError("One or more selected attributes are no longer available.")
-
+    attribute_ids = _checked_attributes(profile, attributes, existing_ids).keys()
     removed = [match for match in existing if match.attribute_id not in attribute_ids]
     retained = [match for match in existing if match.attribute_id in attribute_ids]
     if removed and not confirm_removals:
@@ -158,9 +150,9 @@ def _lock_review_match(*, profile: Profile, match_id: int, revision: str) -> Mat
     """Recheck the current profile, selected match and displayed revision within a transaction."""
     _check_profile(profile)
     try:
-        match = Match.objects.select_for_update().select_related("resource", "attribute").get(
-            pk=match_id, resource__profile=profile, attribute__profile=profile
-        )
+        match = Match.objects.for_profile(profile).select_for_update().select_related(
+            "resource", "attribute",
+        ).get(pk=match_id)
     except Match.DoesNotExist:
         raise ValidationError("The match is no longer available.") from None
     if not revision.isascii() or not compare_digest(

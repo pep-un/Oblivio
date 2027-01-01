@@ -7,9 +7,8 @@ from django.utils import timezone
 from django.views.generic import UpdateView
 
 from oblivio.models import Match, ProfileAttribute
-from oblivio.services import resource_revision
 
-from .helpers import create_owner
+from .helpers import create_owner, editor_payload
 
 
 class ResourceEditTests(TestCase):
@@ -50,28 +49,9 @@ class ResourceEditTests(TestCase):
     def matches(self):
         return list(self.resource.matches.order_by("pk"))
 
-    def payload(self, *, attributes=None, url=None, overrides=None, **extra):
-        self.resource.refresh_from_db()
-        matches = self.matches()
-        result = {
-            "url": self.resource.url if url is None else url,
-            "attributes": [m.attribute_id for m in matches] if attributes is None else attributes,
-            "revision": resource_revision(self.resource, matches),
-            "matches-TOTAL_FORMS": len(matches),
-            "matches-INITIAL_FORMS": len(matches),
-            "matches-MIN_NUM_FORMS": 0,
-            "matches-MAX_NUM_FORMS": len(matches),
-            "bulk-status": "",
-        }
-        for i, match in enumerate(matches):
-            result.update({
-                f"matches-{i}-match_id": match.pk,
-                f"matches-{i}-validation_status": match.validation_status,
-                f"matches-{i}-notes": match.notes,
-            })
-        result.update(overrides or {})
-        result.update(extra)
-        return result
+    def payload(self, *, overrides=None, **extra):
+        form = self.client.get(self.url).context["form"]
+        return editor_payload(form) | (overrides or {}) | extra
 
     def assert_original(self):
         self.resource.refresh_from_db()
@@ -93,6 +73,9 @@ class ResourceEditTests(TestCase):
         for name in ("url", "revision", "confirm_removals", "matches-0-notes", "matches-1-notes"):
             self.assertContains(r, f'name="{name}"', count=1)
         self.assertContains(r, ' checked>', count=2)
+        for index, match in enumerate(self.matches()):
+            self.assertContains(r, f'name="matches-{index}-id" value="{match.pk}"')
+            self.assertContains(r, f'name="matches-{index}-resource" value="{self.resource.pk}"')
         form = r.context["form"]
         self.assertEqual(set(form.initial["attributes"]), {self.email.pk, self.phone.pk})
         self.assertFalse(form.fields["url"].disabled)
@@ -103,8 +86,8 @@ class ResourceEditTests(TestCase):
         self.assertContains(r, 'name="attributes"', count=3)
         self.assertContains(r, 'name="matches-0-validation_status"')
         self.assertContains(r, 'name="matches-1-validation_status"')
-        self.assertContains(r, 'name="bulk-status"')
-        self.assertContains(r, 'name="bulk-all_matches"')
+        self.assertContains(r, 'name="bulk_status"')
+        self.assertContains(r, 'name="bulk_all"')
         for column in ("match-col-type", "match-col-validation", "match-col-removal"):
             self.assertContains(r, column, count=3)
         self.assertContains(r, 'name="matches-0-bulk_selected"')
@@ -142,7 +125,7 @@ class ResourceEditTests(TestCase):
 
     def test_bulk_selected_override_and_bulk_all_leave_other_url_alone(self):
         response = self.client.post(self.url, self.payload(overrides={
-            "bulk-status": Match.ValidationStatus.CONFIRMED_NEGATIVE,
+            "bulk_status": Match.ValidationStatus.CONFIRMED_NEGATIVE,
             "matches-1-bulk_selected": "on",
             "matches-1-validation_status": Match.ValidationStatus.CONFIRMED_POSITIVE,
         }))
@@ -155,8 +138,8 @@ class ResourceEditTests(TestCase):
         self.assertIsNotNone(self.email_match.resolved_at)
 
         response = self.client.post(self.url, self.payload(overrides={
-            "bulk-status": Match.ValidationStatus.DISCOVERED,
-            "bulk-all_matches": "on",
+            "bulk_status": Match.ValidationStatus.DISCOVERED,
+            "bulk_all": "on",
         }))
         self.assertRedirects(response, self.url)
         for match in self.matches():
@@ -210,7 +193,7 @@ class ResourceEditTests(TestCase):
     def test_explicit_bulk_validation_of_new_url_does_not_keep_old_resolution(self):
         response = self.client.post(self.url, self.payload(
             url="https://new.example/",
-            overrides={"bulk-status": Match.ValidationStatus.CONFIRMED_POSITIVE, "bulk-all_matches": "on"},
+            overrides={"bulk_status": Match.ValidationStatus.CONFIRMED_POSITIVE, "bulk_all": "on"},
         ))
         self.assertRedirects(response, self.url)
         for match in self.matches():
@@ -219,26 +202,30 @@ class ResourceEditTests(TestCase):
             self.assertIsNone(match.resolved_at)
 
     def test_invalid_urls_selection_and_tampered_rows_are_atomic(self):
-        invalid_payloads = [
-            self.payload(url="file:///tmp/foo"),
-            self.payload(url=self.other_resource.url),
-            self.payload(attributes=[]),
-            self.payload(attributes=[self.email.pk, self.foreign_attribute.pk]),
-            self.payload(attributes=[self.email.pk, self.inactive.pk]),
-            self.payload(overrides={"matches-0-match_id": self.foreign_match.pk}),
-            self.payload(overrides={"matches-0-match_id": self.phone_match.pk}),
-            self.payload(overrides={"matches-0-validation_status": "removed"}),
-            self.payload(overrides={"matches-TOTAL_FORMS": 100000}),
-            self.payload(overrides={"matches-TOTAL_FORMS": 1}),
-            self.payload(overrides={"bulk-status": Match.ValidationStatus.CONFIRMED_POSITIVE}),
-            self.payload(overrides={"matches-0-bulk_selected": "on"}),
-            self.payload(overrides={"revision": "é" * 64}),
-        ]
-        for data in invalid_payloads:
-            with self.subTest(data=data):
-                response = self.client.post(self.url, data)
+        data = self.payload()
+        for overrides in (
+            {"url": "file:///tmp/foo"}, {"url": self.other_resource.url}, {"attributes": []},
+            {"attributes": [self.email.pk, self.foreign_attribute.pk]},
+            {"attributes": [self.email.pk, self.inactive.pk]},
+            {"matches-0-id": self.foreign_match.pk}, {"matches-0-id": self.phone_match.pk},
+            {"matches-0-validation_status": "removed"}, {"matches-TOTAL_FORMS": 100000},
+            {"matches-TOTAL_FORMS": 1}, {"matches-INITIAL_FORMS": 0},
+            {"matches-0-resource": self.foreign_resource.pk},
+            {"matches-0-id": self.phone_match.pk, "matches-1-id": self.email_match.pk},
+            {"bulk_status": Match.ValidationStatus.CONFIRMED_POSITIVE},
+            {"matches-0-bulk_selected": "on"}, {"revision": "é" * 64},
+        ):
+            with self.subTest(overrides=overrides):
+                response = self.client.post(self.url, data | overrides)
                 self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context["form"].errors)
                 self.assert_original()
+
+    def test_empty_resource_accepts_first_association(self):
+        self.resource.matches.all().delete()
+        response = self.client.post(self.url, self.payload(attributes=[self.alias.pk]))
+        self.assertRedirects(response, self.url)
+        self.assertEqual(self.resource.matches.get().attribute, self.alias)
 
     def test_stale_edit_cannot_overwrite_concurrent_updates_or_delete_new_matches(self):
         data = self.payload(overrides={"matches-0-notes": "Stale edit"})
@@ -254,9 +241,9 @@ class ResourceEditTests(TestCase):
         self.assertEqual(self.resource.matches.count(), 3)
 
     def test_database_lock_is_retryable_but_other_database_errors_propagate(self):
-        with patch("oblivio.views.update_resource_matches", side_effect=OperationalError("database is locked")):
+        with patch("oblivio.forms.update_resource_matches", side_effect=OperationalError("database is locked")):
             self.assertContains(self.client.post(self.url, self.payload()), "The database is busy")
-        with patch("oblivio.views.update_resource_matches", side_effect=OperationalError("unexpected")):
+        with patch("oblivio.forms.update_resource_matches", side_effect=OperationalError("unexpected")):
             with self.assertRaises(OperationalError):
                 self.client.post(self.url, self.payload())
         self.assert_original()
@@ -282,6 +269,7 @@ class ResourceEditTests(TestCase):
         client.get(self.url)
         token = client.cookies["csrftoken"].value
         self.assertRedirects(client.post(self.url, self.payload(csrfmiddlewaretoken=token)), self.url)
+        data = self.payload()
         Match.objects.create(resource=self.resource, attribute=self.foreign_attribute)
         self.assertEqual(self.client.get(self.url).status_code, 404)
-        self.assertEqual(self.client.post(self.url, self.payload()).status_code, 404)
+        self.assertEqual(self.client.post(self.url, data).status_code, 404)

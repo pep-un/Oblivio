@@ -9,6 +9,8 @@ from django.utils import timezone
 
 from oblivio.models import Match, Profile, ProfileAttribute, Resource
 
+from .helpers import editor_payload
+
 
 class ReleaseWorkflowTests(TestCase):
     password = "synthetic-release-passphrase-42"
@@ -79,24 +81,12 @@ class ReleaseWorkflowTests(TestCase):
             edit = self.route("resource-edit", resource.pk)
             editor = client.get(edit)
             self.assertEqual(editor.status_code, 200)
-            formset = editor.context["match_formset"]
-            payload = {
-                "url": resource.url, "attributes": [a.pk for a in attributes],
-                "revision": editor.context["form"].initial["revision"],
-                "matches-TOTAL_FORMS": formset.total_form_count(),
-                "matches-INITIAL_FORMS": formset.initial_form_count(),
-                "bulk-status": Match.ValidationStatus.CONFIRMED_POSITIVE,
-            }
-            for i, match in enumerate(matches):
-                payload.update({
-                    f"matches-{i}-match_id": match.pk,
-                    f"matches-{i}-validation_status": (
-                        Match.ValidationStatus.CONFIRMED_NEGATIVE if match == negative
-                        else Match.ValidationStatus.DISCOVERED
-                    ),
-                    f"matches-{i}-notes": match.notes,
-                })
-            payload["matches-0-bulk_selected"] = "on"
+            payload = editor_payload(editor.context["form"])
+            payload.update({
+                "bulk_status": Match.ValidationStatus.CONFIRMED_POSITIVE,
+                "matches-0-bulk_selected": "on",
+                "matches-1-validation_status": Match.ValidationStatus.CONFIRMED_NEGATIVE,
+            })
             self.assertRedirects(self.post(client, edit, payload), edit)
             positive.refresh_from_db()
             negative.refresh_from_db()

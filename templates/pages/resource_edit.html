@@ -5,7 +5,7 @@
 <form method="post">
   {% csrf_token %}
   {{ form.revision }}
-  {% include "widgets/resource_header.html" with resource=object editing=True %}
+  {% include "widgets/resource_header.html" with resource=object resource_matches=form.rows.get_queryset editing=True %}
   {% bootstrap_form_errors form type="non_fields" %}
   <section class="card mb-4">
     <div class="card-body">
@@ -17,14 +17,13 @@
       </div>
       {% bootstrap_field form.attributes %}
       {% bootstrap_field form.confirm_removals %}
-      {% bootstrap_form_errors bulk_form type="non_fields" %}
       <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
-        {% bootstrap_field bulk_form.status wrapper_class="mb-0 flex-grow-1" %}
-        {% bootstrap_field bulk_form.all_matches wrapper_class="mb-0" %}
+        {% bootstrap_field form.bulk_status wrapper_class="mb-0 flex-grow-1" %}
+        {% bootstrap_field form.bulk_all wrapper_class="mb-0" %}
       </div>
-      {{ match_formset.management_form }}
-      {% if match_formset.non_form_errors %}
-        <div class="alert alert-danger" role="alert">{{ match_formset.non_form_errors }}</div>
+      {{ form.rows.management_form }}
+      {% if form.rows.non_form_errors %}
+        <div class="alert alert-danger" role="alert">{{ form.rows.non_form_errors }}</div>
       {% endif %}
       <div class="table-responsive">
         <table class="table table-sm align-middle">
@@ -39,11 +38,11 @@
             </tr>
           </thead>
           <tbody>
-            {% for match, row in match_rows %}
+            {% for row in form.rows %}
+              {% with match=row.instance %}
               <tr>
                 <td>
-                  {{ row.match_id }}
-                  {{ row.match_id.errors }}
+                  {% for hidden in row.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
                   {% bootstrap_form_errors row type="non_fields" %}
                   {% bootstrap_field row.bulk_selected show_label="skip" wrapper_class="mb-0" %}
                 </td>
@@ -59,9 +58,10 @@
                 </td>
                 <td>{% bootstrap_field row.notes show_label="skip" wrapper_class="mb-0" %}</td>
                 <td class="text-end text-nowrap">
-                  {% include "widgets/match_actions.html" with match=match only %}
+                  {% if match.pk %}{% include "widgets/match_actions.html" with match=match only %}{% endif %}
                 </td>
               </tr>
+              {% endwith %}
             {% empty %}
               <tr><td colspan="6" class="text-secondary">No existing matches. Select personal data above to add matches.</td></tr>
             {% endfor %}

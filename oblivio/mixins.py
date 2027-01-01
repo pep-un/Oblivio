@@ -21,9 +21,6 @@ class OwnerScopedQuerySetMixin(LoginRequiredMixin):
 class FormPageMixin:
     """Supply presentation defaults to the shared form and confirmation widget."""
 
+    http_method_names = ["get", "post", "head", "options"]
     template_name = "widgets/form.html"
-    page_heading = ""
-    page_title = None
     submit_label = "Save"
-    cancel_url = None
-    heading_compact = False

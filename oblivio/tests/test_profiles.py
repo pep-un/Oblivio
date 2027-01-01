@@ -8,6 +8,8 @@ from oblivio.filters import ProfileAttributeFilter
 from oblivio.models import Profile, ProfileAttribute
 from oblivio.tables import ProfileAttributeTable
 
+from .helpers import create_owner
+
 User = get_user_model()
 
 
@@ -15,11 +17,8 @@ class ProfileTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.alice = User.objects.create_user(username="alice-profile", email="alice@example.invalid")
-        cls.bob = User.objects.create_user(username="bob-profile")
-        cls.bob_profile = Profile.objects.create(owner=cls.bob, display_name="Other person")
-        ProfileAttribute.objects.create(
-            profile=cls.bob_profile, kind=ProfileAttribute.Kind.EMAIL, value="other@example.invalid"
-        )
+        cls.bob, cls.bob_profile = create_owner("bob-profile", "Other person")
+        cls.bob_profile.attributes.create(kind=ProfileAttribute.Kind.EMAIL, value="other@example.invalid")
 
     def setUp(self):
         self.client.force_login(self.alice)
@@ -58,7 +57,7 @@ class ProfileTests(TestCase):
         self.assertEqual(self.bob_profile.display_name, "Other person")
 
     def test_existing_profile_is_read_only_with_separate_edit_form(self):
-        Profile.objects.create(owner=self.alice, display_name="My profile")
+        self.alice.profiles.create(display_name="My profile")
         response = self.client.get(reverse("oblivio:profile"))
         self.assertContains(response, '<h1 class="h3 mb-3 text-break">Profile My profile</h1>', html=True)
         self.assertNotContains(response, 'name="display_name"')
@@ -82,7 +81,7 @@ class ProfileTests(TestCase):
         url = reverse("oblivio:profile-edit")
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(self.client.post(url, {"display_name": "New"}).status_code, 404)
-        profile = Profile.objects.create(owner=self.alice, display_name="My profile")
+        profile = self.alice.profiles.create(display_name="My profile")
         response = self.client.post(url, {"display_name": "   "})
         self.assertEqual(response.status_code, 200)
         self.assertIn("display_name", response.context["form"].errors)
@@ -90,7 +89,7 @@ class ProfileTests(TestCase):
         self.assertEqual(profile.display_name, "My profile")
 
     def test_edit_enforces_csrf(self):
-        Profile.objects.create(owner=self.alice, display_name="My profile")
+        self.alice.profiles.create(display_name="My profile")
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.alice)
         url = reverse("oblivio:profile-edit")
@@ -108,14 +107,14 @@ class ProfileTests(TestCase):
         self.assertFalse(Profile.objects.filter(owner=self.alice).exists())
 
     def test_profile_page_does_not_show_foreign_data(self):
-        Profile.objects.create(owner=self.alice, display_name="My profile")
+        self.alice.profiles.create(display_name="My profile")
         response = self.client.get(reverse("oblivio:profile") + f"?profile={self.bob_profile.pk}")
         self.assertContains(response, "My profile")
         self.assertNotContains(response, "Other person")
         self.assertNotContains(response, "other@example.invalid")
 
     def test_main_content_is_selected_by_the_view_not_query_parameters(self):
-        Profile.objects.create(owner=self.alice, display_name="My profile")
+        self.alice.profiles.create(display_name="My profile")
         response = self.client.get(reverse("oblivio:profile"), {
             "content_template": "widgets/form.html",
             "page_title": "Forged title",
@@ -132,8 +131,8 @@ class ProfileTests(TestCase):
 
     def test_shared_delete_confirmation_escapes_record_values(self):
         unsafe = "<script>alert(1)</script>"
-        profile = Profile.objects.create(owner=self.alice, display_name=unsafe)
-        attribute = ProfileAttribute.objects.create(profile=profile, kind="other", value=unsafe)
+        profile = self.alice.profiles.create(display_name=unsafe)
+        attribute = profile.attributes.create(kind="other", value=unsafe)
         for url in (
             reverse("oblivio:profile-delete"),
             reverse("oblivio:attribute-delete", args=[attribute.pk]),
@@ -148,8 +147,8 @@ class ProfileTests(TestCase):
                 self.assertContains(response, 'name="csrfmiddlewaretoken"')
 
     def test_multiple_profiles_are_allowed_in_database_but_ui_fails_closed(self):
-        Profile.objects.create(owner=self.alice, display_name="First")
-        Profile.objects.create(owner=self.alice, display_name="Second")
+        self.alice.profiles.create(display_name="First")
+        self.alice.profiles.create(display_name="Second")
         self.assertEqual(Profile.objects.filter(owner=self.alice).count(), 2)
         for method, url in (
             ("get", reverse("oblivio:profile")),
@@ -165,8 +164,8 @@ class ProfileTests(TestCase):
         self.assertEqual(Profile.objects.filter(owner=self.alice).count(), 2)
 
     def test_profile_delete_requires_post_and_removes_only_own_attributes(self):
-        profile = Profile.objects.create(owner=self.alice, display_name="My profile")
-        ProfileAttribute.objects.create(profile=profile, kind="city", value="Synthetic City")
+        profile = self.alice.profiles.create(display_name="My profile")
+        profile.attributes.create(kind="city", value="Synthetic City")
         url = reverse("oblivio:profile-delete")
         self.assertContains(self.client.get(url), "all its personal information")
         self.assertTrue(Profile.objects.filter(pk=profile.pk).exists())
@@ -196,14 +195,10 @@ class ProfileTests(TestCase):
 class AttributeTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.alice = User.objects.create_user(username="attribute-alice")
-        cls.bob = User.objects.create_user(username="attribute-bob")
-        cls.profile = Profile.objects.create(owner=cls.alice, display_name="My profile")
-        cls.other_profile = Profile.objects.create(owner=cls.bob, display_name="Other profile")
-        cls.foreign = ProfileAttribute.objects.create(
-            profile=cls.other_profile, kind="email", value="foreign@example.invalid"
-        )
-        cls.own = ProfileAttribute.objects.create(profile=cls.profile, kind="city", value="Synthetic City")
+        cls.alice, cls.profile = create_owner("attribute-alice", "My profile")
+        cls.bob, cls.other_profile = create_owner("attribute-bob", "Other profile")
+        cls.foreign = cls.other_profile.attributes.create(kind="email", value="foreign@example.invalid")
+        cls.own = cls.profile.attributes.create(kind="city", value="Synthetic City")
 
     def setUp(self):
         self.client.force_login(self.alice)
@@ -256,7 +251,7 @@ class AttributeTests(TestCase):
         self.assertIn(self.own, ProfileAttribute.objects.active_for_profile(self.profile))
 
     def test_editing_to_another_normalized_attribute_rejected(self):
-        other = ProfileAttribute.objects.create(profile=self.profile, kind="city", value="Other City")
+        other = self.profile.attributes.create(kind="city", value="Other City")
         response = self.client.post(reverse("oblivio:attribute-edit", args=[other.pk]), {
             "kind": "city", "value": "synthetic  city", "active": "on",
         })
@@ -266,7 +261,7 @@ class AttributeTests(TestCase):
         self.assertEqual(other.value, "Other City")
 
     def test_active_selection_excludes_inactive_and_foreign(self):
-        ProfileAttribute.objects.create(profile=self.profile, kind="alias", value="Old alias", active=False)
+        self.profile.attributes.create(kind="alias", value="Old alias", active=False)
         self.assertEqual(list(ProfileAttribute.objects.active_for_profile(self.profile)), [self.own])
 
     def test_foreign_object_access_denied_on_get_and_post(self):
@@ -300,9 +295,7 @@ class AttributeTests(TestCase):
         self.assertNotContains(response, "<script>alert(1)</script>")
 
     def test_profile_attributes_are_rendered_in_a_compact_table(self):
-        ProfileAttribute.objects.create(
-            profile=self.profile, kind="city", value="Former City", active=False
-        )
+        self.profile.attributes.create(kind="city", value="Former City", active=False)
         response = self.client.get(reverse("oblivio:profile"))
         self.assertContains(response, '<table class="table table-sm table-hover align-middle">')
         self.assertContains(response, '<th scope="col">Type</th>', html=True)
@@ -356,9 +349,7 @@ class AttributeTests(TestCase):
             ("alias", False, "Alias value"),
             ("address", True, "Address value"),
         ):
-            ProfileAttribute.objects.create(
-                profile=self.profile, kind=kind, active=active, value=value,
-            )
+            self.profile.attributes.create(kind=kind, active=active, value=value)
         response = self.client.get(reverse("oblivio:profile"))
         expected = [
             "Alias value", "another City", "Synthetic City", "Z City", "A City",
@@ -373,12 +364,8 @@ class AttributeTests(TestCase):
         self.assertNotContains(response, self.foreign.value)
 
     def test_profile_filters_are_composable_and_owner_scoped(self):
-        inactive_city = ProfileAttribute.objects.create(
-            profile=self.profile, kind="city", value="Former City", active=False
-        )
-        email = ProfileAttribute.objects.create(
-            profile=self.profile, kind="email", value="active@example.invalid"
-        )
+        inactive_city = self.profile.attributes.create(kind="city", value="Former City", active=False)
+        email = self.profile.attributes.create(kind="email", value="active@example.invalid")
         url = reverse("oblivio:profile")
         for filters, expected in (
             ({"kind": "city"}, [self.own, inactive_city]),
@@ -462,9 +449,7 @@ class AttributeTests(TestCase):
         self.assertNotContains(response, "cdn.jsdelivr.net")
 
     def test_filter_parameters_do_not_change_fixed_order_or_paginate_profile(self):
-        ProfileAttribute.objects.create(
-            profile=self.profile, kind="alias", value="Synthetic Alias"
-        )
+        self.profile.attributes.create(kind="alias", value="Synthetic Alias")
         response = self.client.get(reverse("oblivio:profile"), {"sort": "-kind", "page": "9"})
         self.assertEqual(
             [row.record.value for row in response.context["attributes_table"].rows],
@@ -547,7 +532,7 @@ class AttributeTests(TestCase):
 
     def test_exact_duplicate_database_constraint(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
-            ProfileAttribute.objects.create(profile=self.profile, kind=self.own.kind, value=self.own.value, label="Alternate")
+            self.profile.attributes.create(kind=self.own.kind, value=self.own.value, label="Alternate")
 
     def test_model_validation_rejects_equivalent_value(self):
         attribute = ProfileAttribute(profile=self.profile, kind="city", value="synthetic  CITY")
@@ -562,7 +547,7 @@ class ProfileAdminTests(TestCase):
         cls.user = User.objects.create_user(username="profile-user")
         cls.other = User.objects.create_user(username="profile-other")
         cls.profile = Profile.objects.create(owner=cls.user, display_name="First profile")
-        cls.attribute = ProfileAttribute.objects.create(profile=cls.profile, kind="alias", value="Alice")
+        cls.attribute = cls.profile.attributes.create(kind="alias", value="Alice")
 
     def test_trusted_admin_can_create_profile_once(self):
         self.client.force_login(self.admin)

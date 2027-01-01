@@ -1,0 +1,14 @@
+{% extends "widgets/form.html" %}
+{% block notice %}
+  {% if not form.fields.attributes.queryset.exists %}
+    <div class="alert alert-info">
+      {% if view.profile %}
+        Add or activate at least one personal data attribute before adding matches.
+        <a class="alert-link" href="{% url 'oblivio:profile' %}">Manage attributes</a>
+      {% else %}
+        Create your profile before adding matches.
+        <a class="alert-link" href="{% url 'oblivio:profile' %}">Create profile</a>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

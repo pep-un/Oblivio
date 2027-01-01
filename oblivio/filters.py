@@ -5,7 +5,19 @@ import django_filters
 from .models import Match, ProfileAttribute
 
 
-class ProfileAttributeFilter(django_filters.FilterSet):
+class InventoryFilter(django_filters.FilterSet):
+    @property
+    def qs(self):
+        if self.is_bound and not self.is_valid():
+            return self.queryset.none()
+        return super().qs
+
+    @property
+    def has_filters(self):
+        return self.is_bound and (not self.is_valid() or self.form.has_changed())
+
+
+class ProfileAttributeFilter(InventoryFilter):
     kind = django_filters.ChoiceFilter(
         label="Type",
         choices=ProfileAttribute.Kind.choices,
@@ -22,7 +34,7 @@ class ProfileAttributeFilter(django_filters.FilterSet):
         fields = ("kind", "active")
 
 
-class MatchFilter(django_filters.FilterSet):
+class MatchFilter(InventoryFilter):
     url = django_filters.CharFilter(
         field_name="resource__url", lookup_expr="icontains", label="URL", max_length=2048,
     )
