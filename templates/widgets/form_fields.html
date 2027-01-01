@@ -2,6 +2,15 @@
 {% bootstrap_form_errors form type="non_fields" %}
 {% for field in form %}
   {% if field.use_fieldset %}
+    {% if form.page.has_other_pages %}
+      <p>Submit one page at a time. Use the same URL to add more matches.</p>
+      {% bootstrap_pagination form.page %}
+    {% elif form.page.paginator.count == 0 %}
+      <div class="alert alert-info">
+        {{ view.profile|yesno:"Add or activate at least one personal data attribute before adding matches.,Create your profile before adding matches." }}
+        <a class="alert-link" href="{% url 'oblivio:profile' %}">{{ view.profile|yesno:"Manage attributes,Create profile" }}</a>
+      </div>
+    {% endif %}
     <fieldset class="row mb-3">
       <legend class="col-sm-4 col-form-label">{{ field.label }}</legend>
       <div class="col-sm-8 pt-2">{% bootstrap_field field show_label="skip" wrapper_class="mb-0" %}</div>

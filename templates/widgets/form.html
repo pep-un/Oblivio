@@ -14,7 +14,7 @@
     {% bootstrap_form_errors form type="non_fields" %}
     {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
   {% elif form.label or form.attributes %}
-    {% include "widgets/form_fields.html" with form=form only %}
+    {% include "widgets/form_fields.html" with form=form view=view only %}
   {% else %}
     {% bootstrap_form form layout="horizontal" %}
   {% endif %}

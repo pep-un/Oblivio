@@ -224,6 +224,9 @@ class ResourceEditTests(InventoryTests):
     def test_large_editor_preserves_other_pages_and_rejects_replayed_page(self):
         attrs = [self.profile.attributes.create(kind="alias", value=f"Batch {i:03}") for i in range(208)]
         self.profile.create_matches(url=self.resource.url, attributes=attrs)
+        create = self.client.get(route("match-create"), {"page": 2})
+        self.assertContains(create, 'type="checkbox"', count=100)
+        self.assertContains(create, "Submit one page at a time")
         page = self.url + "?page=2"
         form = self.client.get(page).context["form"]
         data = editor_payload(form)

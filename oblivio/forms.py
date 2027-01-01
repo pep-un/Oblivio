@@ -27,14 +27,20 @@ class ResourceMatchForm(forms.ModelForm):
         label="Personal data", help_text="Select every attribute exposed at this URL.",
     )
 
+    def paginate_attributes(self, profile, page, linked=()):
+        choices = ProfileAttribute.objects.selectable(profile, linked)
+        self.page = Paginator(choices.values_list("pk", flat=True), MatchRows.max_num).get_page(page)
+        self.visible = set(self.page)
+        self.fields["attributes"].queryset = choices.filter(pk__in=self.visible)
+
 
 class MatchCreateForm(ResourceMatchForm):
     notes = forms.CharField(required=False, widget=forms.Textarea({"rows": 3}), label="Notes (optional)")
     field_order = ["url", "notes", "attributes"]
 
-    def __init__(self, *args, profile, **kwargs):
+    def __init__(self, *args, profile, page=1, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["attributes"].queryset = ProfileAttribute.objects.selectable(profile)
+        self.paginate_attributes(profile, page)
 
 
 class MatchRevisionForm(forms.ModelForm):
@@ -92,10 +98,7 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         matches = resource.matches.for_profile(resource.profile).order_by("pk")
         existing = matches.values_list(*Match.REVISION_FIELDS, named=True)
         linked = {m.attribute_id for m in existing}
-        choices = ProfileAttribute.objects.selectable(resource.profile, linked)
-        self.page = Paginator(choices.values_list("pk", flat=True), MatchRows.max_num).get_page(page)
-        self.visible = set(self.page)
-        self.fields["attributes"].queryset = choices.filter(pk__in=self.visible)
+        self.paginate_attributes(resource.profile, page, linked)
         self.fields["attributes"].required = linked <= self.visible
         self.match_count = len(linked)
         self.initial["attributes"] = sorted(linked & self.visible)

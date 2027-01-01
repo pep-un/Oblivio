@@ -237,13 +237,12 @@ class ResourceEditView(MatchWriteMixin, ProfileAccessMixin, UpdateView):
 
 class MatchCreateView(MatchWriteMixin, ProfileAccessMixin, FormView):
     require_profile = False
-    template_name = "pages/match_create.html"
     form_class = MatchCreateForm
     page_heading = submit_label = "Add matches"
     cancel_url = success_url = reverse_lazy("oblivio:match-list")
 
     def get_form_kwargs(self):
-        return super().get_form_kwargs() | {"profile": self.profile}
+        return super().get_form_kwargs() | {"profile": self.profile, "page": self.request.GET.get("page")}
 
     def save_matches(self, form):
         created, existing = self.profile.create_matches(**form.cleaned_data)
