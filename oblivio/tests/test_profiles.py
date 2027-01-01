@@ -530,6 +530,18 @@ class AttributeTests(TestCase):
         invalid = self.create(label="a" * 121, value="different@example.invalid")
         self.assertIn("label", invalid.context["form"].errors)
 
+    def test_normalized_uniqueness_on_direct_and_partial_writes(self):
+        item = self.profile.attributes.create(kind="alias", value="Straße  １２")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.profile.attributes.create(kind="alias", value="STRASSE 12")
+        item.value = "Next"
+        item.save(update_fields=["value"])
+        self.profile.attributes.create(kind="alias", value="strasse 12")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ProfileAttribute.objects.bulk_create([ProfileAttribute(profile=self.profile, kind="alias", value="NEXT")])
+        with self.assertRaises(ValueError):
+            self.profile.attributes.update(value="bypass")
+
     def test_exact_duplicate_database_constraint(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.profile.attributes.create(kind=self.own.kind, value=self.own.value, label="Alternate")

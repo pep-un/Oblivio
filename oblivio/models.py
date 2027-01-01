@@ -1,3 +1,4 @@
+import hashlib
 import re
 import unicodedata
 from urllib.parse import urlsplit
@@ -64,10 +65,16 @@ class ProfileAttributeQuerySet(models.QuerySet):
         """Inactive attributes may only be retained on their existing resource."""
         return self.filter(models.Q(active=True) | models.Q(pk__in=linked_ids), profile=profile)
 
+    def update(self, **kwargs):
+        if {"value", "value_digest"} & kwargs.keys():
+            raise ValueError("Use save() when changing attribute values.")
+        return super().update(**kwargs)
 
-def normalize_attribute_value(value):
-    """Compare equivalent strings without changing the user-entered value."""
-    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+    def bulk_create(self, objs, **kwargs):
+        objs = list(objs)
+        for obj in objs:
+            obj.value_digest = obj.normalized_digest()
+        return super().bulk_create(objs, **kwargs)
 
 
 class ProfileAttribute(models.Model):
@@ -87,6 +94,7 @@ class ProfileAttribute(models.Model):
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
     value = models.CharField(max_length=512)
+    value_digest = models.CharField(max_length=64, editable=False)
     label = models.CharField(
         max_length=120, blank=True,
         help_text="An optional description, such as Personal, Work or Former. Not used for matching.",
@@ -100,16 +108,28 @@ class ProfileAttribute(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["profile", "kind", "value"],
-                name="unique_profile_attribute_value",
+                fields=["profile", "kind", "value_digest"],
+                name="unique_profile_attribute_digest",
             ),
         ]
 
-    def clean(self):
-        super().clean()
-        normalized = normalize_attribute_value(self.value or "")
+    def normalized_digest(self):
+        normalized = " ".join(unicodedata.normalize("NFKC", self.value or "").casefold().split())
         if not normalized:
             raise ValidationError({"value": "Enter a non-empty value."})
+        return hashlib.sha256(normalized.encode()).hexdigest()
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if fields is None or "value" in fields:
+            self.value_digest = self.normalized_digest()
+            if fields is not None:
+                kwargs["update_fields"] = {*fields, "value_digest"}
+        return super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        self.value_digest = self.normalized_digest()
         if self.profile_id is None:
             return
 
@@ -120,13 +140,9 @@ class ProfileAttribute(models.Model):
             ):
                 raise ValidationError("An attribute linked to matches cannot change its type or value.")
 
-        existing = ProfileAttribute.objects.filter(
-            profile_id=self.profile_id, kind=self.kind
-        ).exclude(pk=self.pk)
-        if any(
-            normalize_attribute_value(value) == normalized
-            for value in existing.values_list("value", flat=True)
-        ):
+        if ProfileAttribute.objects.filter(
+            profile_id=self.profile_id, kind=self.kind, value_digest=self.value_digest
+        ).exclude(pk=self.pk).exists():
             raise ValidationError({"value": "This value already exists for this attribute type."})
 
     def __str__(self):

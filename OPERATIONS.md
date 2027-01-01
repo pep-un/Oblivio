@@ -102,3 +102,7 @@ python manage.py test
 - Record actual results and outstanding checks in the review. Do not tag or publish a release before approval.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [BACKLOG.md](BACKLOG.md), [RELEASE_NOTES.md](RELEASE_NOTES.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Upgrading through migration 0006_attribute_digest
+
+Back up SQLite before migrating. Migration 0006 preserves the original attribute values and indexes a SHA-256 digest of the normalized value per profile and type. Treat these deterministic digests as private data. If a blank or equivalent attribute is detected, the migration rolls back and reports its ID. Review the affected records and their linked history on the previous release, resolve the conflict without discarding history, then retry. No automatic merging or deletion occurs.
