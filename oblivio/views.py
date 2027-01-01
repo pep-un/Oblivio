@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
@@ -74,15 +75,13 @@ class ProfileView(ProfileUpdateView):
         if not self.profile:
             return super().get(request, **kwargs)
         filters = ProfileAttributeFilter(request.GET or None, queryset=self.profile.attributes.all())
-        attributes = sorted([] if filters.errors else filters.qs, key=lambda a: (
-            a.get_kind_display().casefold(), not a.active, a.value.casefold(), a.pk,
-        ))
-        table = ProfileAttributeTable(attributes)
+        attributes = [] if filters.errors else filters.qs
+        table = ProfileAttributeTable(sorted(attributes, key=lambda a: (str(a), not a.active, a.value.casefold(), a.pk)))
+        table.paginator = Paginator(table.rows, 50)
+        table.page = table.paginator.get_page(request.GET.get("page"))
         if filters.has_filters:
             table.empty_text = "No attributes match these filters."
-        return render(request, "pages/profile.html", {
-            "profile": self.profile, "attribute_filter": filters, "attributes_table": table,
-        })
+        return render(request, "pages/profile.html", dict(profile=self.profile, attribute_filter=filters, attributes_table=table))
 
 
 class AttributeView(ProfileFormMixin, UpdateView):
