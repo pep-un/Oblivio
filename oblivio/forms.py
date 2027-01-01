@@ -21,9 +21,11 @@ class ProfileForm(forms.ModelForm):
 class ProfileAttributeForm(forms.ModelForm):
     class Meta:
         model = ProfileAttribute
-        fields = ["kind", "value", "active"]
+        fields = ["kind", "value", "label", "active"]
+        labels = {"label": "Label (optional)"}
         widgets = {
             "kind": forms.Select(attrs={"class": "form-select"}),
             "value": forms.TextInput(attrs={"class": "form-control"}),
+            "label": forms.TextInput(attrs={"class": "form-control"}),
             "active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }

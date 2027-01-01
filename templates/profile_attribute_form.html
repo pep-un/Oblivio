@@ -7,9 +7,9 @@
   <form method="post">
     {% csrf_token %}
     {% include "includes/form_fields.html" %}
-    <div class="d-flex flex-wrap gap-2 mt-4">
-      <button class="btn btn-primary" type="submit">Save</button>
-      <a class="btn btn-outline-secondary" href="{% url 'oblivio:profile' %}">Cancel</a>
+    <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+      <a class="btn btn-outline-secondary oblivio-action" href="{% url 'oblivio:profile' %}">Cancel</a>
+      <button class="btn btn-primary oblivio-action" type="submit">Save</button>
     </div>
   </form>
 {% endblock %}

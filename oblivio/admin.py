@@ -30,7 +30,7 @@ class ProfileAdmin(admin.ModelAdmin):
 
 @admin.register(ProfileAttribute)
 class ProfileAttributeAdmin(admin.ModelAdmin):
-    list_display = ["kind", "profile", "active"]
+    list_display = ["kind", "label", "profile", "active"]
     list_filter = ["kind", "active"]
 
     def get_readonly_fields(self, request, obj=None):

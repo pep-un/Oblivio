@@ -49,6 +49,10 @@ class ProfileAttribute(models.Model):
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
     value = models.CharField(max_length=512)
+    label = models.CharField(
+        max_length=120, blank=True,
+        help_text="An optional description, such as Personal, Work or Former. Not used for matching.",
+    )
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

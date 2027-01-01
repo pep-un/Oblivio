@@ -50,6 +50,10 @@ class FoundationViewTests(TestCase):
         self.assertIsNotNone(css_path)
         css = Path(css_path).read_text()
         self.assertIn("background-color: currentColor", css)
+        self.assertIn(".oblivio-action", css)
+        self.assertIn("inline-size: 10rem", css)
+        self.assertIn(".btn-group-sm > .btn", css)
+        self.assertIn("inline-size: 2rem", css)
         for name in ("pencil", "trash", "plus-lg"):
             self.assertIn(f'mask-image: url("vendor/bootstrap-icons/{name}.svg")', css)
 

@@ -10,11 +10,11 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
       <div class="d-flex flex-wrap align-items-center gap-3">
         <h1 class="h3 mb-0 text-break">Profile {{ profile.display_name }}</h1>
-        <a class="btn btn-outline-secondary btn-sm" href="{% url 'oblivio:profile-edit' %}">
+        <a class="btn btn-outline-secondary btn-sm oblivio-action" href="{% url 'oblivio:profile-edit' %}">
           <span class="oblivio-icon icon-pencil" aria-hidden="true"></span> Edit name
         </a>
       </div>
-      <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:attribute-create' %}"><span class="oblivio-icon icon-plus" aria-hidden="true"></span> Add attribute</a>
+      <a class="btn btn-outline-primary btn-sm oblivio-action" href="{% url 'oblivio:attribute-create' %}"><span class="oblivio-icon icon-plus" aria-hidden="true"></span> Add attribute</a>
     </div>
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle">
@@ -30,7 +30,9 @@
           {% for attribute in profile.attributes.all %}
             <tr>
               <th scope="row" class="fw-normal text-nowrap">{{ attribute.get_kind_display }}</th>
-              <td class="text-break">{{ attribute.value }}</td>
+              <td class="text-break">
+                {{ attribute.value }}{% if attribute.label %} <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis text-wrap text-break mw-100">{{ attribute.label }}</span>{% endif %}
+              </td>
               <td>{% if attribute.active %}Active{% else %}<span class="text-secondary">Inactive</span>{% endif %}</td>
               <td class="text-end text-nowrap">
                 <div class="btn-group btn-group-sm" role="group" aria-label="Attribute actions">
@@ -45,14 +47,14 @@
         </tbody>
       </table>
     </div>
-    <a class="btn btn-outline-danger btn-sm mt-2" href="{% url 'oblivio:profile-delete' %}"><span class="oblivio-icon icon-trash" aria-hidden="true"></span> Delete profile</a>
+    <a class="btn btn-outline-danger btn-sm oblivio-action mt-2" href="{% url 'oblivio:profile-delete' %}"><span class="oblivio-icon icon-trash" aria-hidden="true"></span> Delete profile</a>
   {% else %}
     <h1 class="h3 mb-3">Create your profile</h1>
     <form method="post">
       {% csrf_token %}
       {% include "includes/form_fields.html" %}
-      <div class="d-flex flex-wrap gap-2 mt-4">
-        <button class="btn btn-primary" type="submit">Create profile</button>
+      <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+        <button class="btn btn-primary oblivio-action" type="submit">Create profile</button>
       </div>
     </form>
   {% endif %}

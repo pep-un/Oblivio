@@ -22,3 +22,33 @@
 .icon-plus {
     mask-image: url("vendor/bootstrap-icons/plus-lg.svg");
 }
+
+/* Equal widths for labeled actions; compact icon-only groups remain compact. */
+.oblivio-action {
+    inline-size: 10rem;
+    max-inline-size: 100%;
+}
+
+.btn-group-sm > .btn {
+    inline-size: 2rem;
+}
+
+.label-help {
+    display: inline-flex;
+    width: 1.25rem;
+    height: 1.25rem;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.label-help-panel {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 100%;
+    z-index: 3;
+    width: 12rem;
+    max-width: 70vw;
+}

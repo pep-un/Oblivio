@@ -59,7 +59,7 @@ Use BigAutoField primary keys and timezone-aware timestamps; UTC storage and UTC
 |---|---|
 | User | Django AbstractUser; configure AUTH_USER_MODEL before first migration. |
 | Profile | owner FK User CASCADE; display_name CharField(120); created_at, updated_at. No unique owner constraint. |
-| ProfileAttribute | profile FK CASCADE; kind TextChoices; value CharField(512); active Boolean default true; created_at, updated_at. |
+| ProfileAttribute | profile FK CASCADE; kind TextChoices; value CharField(512); label CharField(120), optional; active Boolean default true; created_at, updated_at. |
 | Resource | profile FK CASCADE; url URLField(2048); created_at, updated_at. Hostname is a derived property. |
 | Match | resource FK CASCADE; attribute FK CASCADE; validation_status TextChoices; validation_at nullable; resolved_at nullable; notes TextField blank; created_at, updated_at. |
 
@@ -132,7 +132,7 @@ Use LoginRequiredMixin and owner/profile-scoped querysets for every business vie
 
 ### Manual add-match contract
 
-Use a regular Django Form with URLField, optional notes, and required ModelMultipleChoiceField(widget=CheckboxSelectMultiple). In the form constructor, populate the attribute queryset with active attributes for the server-resolved profile. Set it on every request, including bound POST forms. Checkbox labels show the attribute type and value. No hidden profile selector or JavaScript is needed.
+Use a regular Django Form with URLField, optional notes, and required ModelMultipleChoiceField(widget=CheckboxSelectMultiple). In the form constructor, populate the attribute queryset with active attributes for the server-resolved profile. Set it on every request, including bound POST forms. Checkbox labels show the attribute type, value and optional descriptive label. The descriptive label does not participate in matching or duplicate detection. No hidden profile selector or JavaScript is needed.
 
 After successful validation, a service receives the profile, canonical URL and validated attributes. Recheck ownership/activity inside transaction.atomic; create/reuse Resource, then create/reuse each unique Match in DISCOVERED state. Handle uniqueness races without overwriting existing records. Apply notes only to newly created matches. Any invalid selection or failed write rolls back the complete operation; on success use POST-redirect-GET with created/existing counts. If there are no active attributes, prompt the user to create one.
 
@@ -146,7 +146,7 @@ After successful validation, a service receives the profile, canonical URL and v
 | 0.4 | /search/ (preview, confirm, results and import selection). |
 | 0.5 | /profiles/ CRUD and explicit profile switching; /external-accounts/ CRUD. |
 
-Use standard forms and auto-escaped templates. Application forms use a consistent responsive Bootstrap grid with aligned labels and fields, stacking labels above inputs on narrow screens. Full-page form actions are left-aligned below the fields, with the primary action first and a secondary outlined Cancel link where applicable. Group adjacent compact row actions with Bootstrap button groups; icons inherit the foreground color of their controls using local SVG masks. Root redirects to the match inventory. No network request is performed by the application before 0.3. No mutation via GET. Administration is restricted to trusted operators; do not expose unrestricted business models to ordinary users through Admin.
+Use standard forms and auto-escaped templates. Application forms use a consistent responsive Bootstrap grid with aligned labels and fields, stacking labels above inputs on narrow screens. Full-page form actions are right-aligned below the fields, with the secondary outlined Cancel link first and the primary action rightmost. Labeled page actions use uniform widths; adjacent icon-only actions use a separate compact uniform width. Group adjacent compact row actions with Bootstrap button groups; icons inherit the foreground color of their controls using local SVG masks. Root redirects to the match inventory. No network request is performed by the application before 0.3. No mutation via GET. Administration is restricted to trusted operators; do not expose unrestricted business models to ordinary users through Admin.
 
 ### Correspondence pipeline (0.2+)
 
@@ -192,3 +192,6 @@ Define a SearchProvider protocol or abstract class with search(query) returning 
 - [Django 5.2 — constraints](https://docs.djangoproject.com/en/5.2/ref/models/constraints/)
 - [OWASP — SSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 - [pypdf — text extraction](https://pypdf.readthedocs.io/en/latest/user/extract-text.html)
+- [GNOME Human Interface Guidelines — buttons](https://developer.gnome.org/hig/patterns/controls/buttons.html)
+- [GNOME Human Interface Guidelines — dialogs](https://developer.gnome.org/hig/patterns/feedback/dialogs.html)
+- [GitLab Pajamas — button alignment and order](https://design.gitlab.com/components/button/)

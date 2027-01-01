@@ -278,31 +278,71 @@ class AttributeTests(TestCase):
                     reverse("oblivio:attribute-edit", args=[self.own.pk])):
             with self.subTest(url=url):
                 response = self.client.get(url)
-                self.assertContains(response, 'class="col-sm-4 col-form-label"', count=3)
+                self.assertContains(response, 'class="col-sm-4 col-form-label"', count=4)
                 for widget_class in ("form-control", "form-select", "form-check-input"):
                     self.assertContains(response, f'class="{widget_class}"')
-                self.assertContains(response, 'class="btn btn-outline-secondary"')
+                self.assertContains(response, 'class="btn btn-outline-secondary oblivio-action"')
                 body = response.content.decode()
-                self.assertLess(body.index('>Save</button>'), body.index('>Cancel</a>'))
+                self.assertContains(response, 'class="btn btn-primary oblivio-action"')
+                self.assertContains(response, 'justify-content-end gap-2 mt-4')
+                self.assertLess(body.index('>Cancel</a>'), body.index('>Save</button>'))
 
     def test_confirmation_forms_style_cancel_and_inherit_icon_color(self):
         for url in (reverse("oblivio:profile-delete"),
                     reverse("oblivio:attribute-delete", args=[self.own.pk])):
             with self.subTest(url=url):
                 response = self.client.get(url)
-                self.assertContains(response, 'class="btn btn-danger"')
+                self.assertContains(response, 'class="btn btn-danger oblivio-action"')
                 self.assertContains(response, 'class="oblivio-icon icon-trash"')
-                self.assertContains(response, 'class="btn btn-outline-secondary"')
+                self.assertContains(response, 'class="btn btn-outline-secondary oblivio-action"')
                 self.assertNotContains(response, 'class="btn btn-link"')
+                self.assertContains(response, 'justify-content-end gap-2 mt-4')
+                body = response.content.decode()
+                self.assertLess(body.index('>Cancel</a>'), body.index('class="btn btn-danger oblivio-action"'))
 
-    def test_attribute_fields_have_no_optional_label(self):
+    def test_optional_label_follows_value_with_contextual_help(self):
         response = self.client.get(reverse("oblivio:attribute-create"))
-        self.assertEqual(list(response.context["form"].fields), ["kind", "value", "active"])
-        self.assertNotIn("label", [field.name for field in ProfileAttribute._meta.get_fields()])
+        form = response.context["form"]
+        self.assertEqual(list(form.fields), ["kind", "value", "label", "active"])
+        self.assertFalse(form.fields["label"].required)
+        self.assertContains(response, "Label (optional)")
+        self.assertContains(response, 'aria-label="About the optional label"')
+        self.assertContains(response, 'id="id_label_helptext"')
+        self.assertContains(response, 'aria-describedby="id_label_helptext"')
+        self.assertContains(response, "Not used for matching.")
+        self.assertLess(response.content.index(b'name="value"'), response.content.index(b'name="label"'))
+
+    def test_label_is_optional_editable_and_displayed_after_value(self):
+        self.assertRedirects(self.create(label="Work"), reverse("oblivio:profile"))
+        attribute = self.profile.attributes.get(kind="email")
+        self.assertEqual(attribute.label, "Work")
+        self.assertEqual(self.own.label, "")
+        response = self.client.get(reverse("oblivio:profile"))
+        self.assertContains(response, '<span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis text-wrap text-break mw-100">Work</span>', html=True)
+        self.assertContains(response, 'rounded-pill bg-secondary-subtle', count=1)
+        self.assertLess(response.content.index(b'first@example.invalid'), response.content.index(b'>Work</span>'))
+        url = reverse("oblivio:attribute-edit", args=[attribute.pk])
+        self.assertRedirects(self.client.post(url, {
+            "kind": "email", "value": attribute.value, "label": "", "active": "on",
+        }), reverse("oblivio:profile"))
+        attribute.refresh_from_db()
+        self.assertEqual(attribute.label, "")
+        self.assertNotContains(self.client.get(reverse("oblivio:profile")), "rounded-pill bg-secondary-subtle")
+
+    def test_label_does_not_change_uniqueness_and_is_escaped(self):
+        self.assertRedirects(self.create(label="<script>alert(1)</script>"), reverse("oblivio:profile"))
+        response = self.client.get(reverse("oblivio:profile"))
+        self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
+        self.assertNotContains(response, "<script>alert(1)</script>")
+        duplicate = self.create(label="Another label", value="FIRST@example.invalid")
+        self.assertIn("value", duplicate.context["form"].errors)
+        self.assertEqual(self.profile.attributes.filter(kind="email").count(), 1)
+        invalid = self.create(label="a" * 121, value="different@example.invalid")
+        self.assertIn("label", invalid.context["form"].errors)
 
     def test_exact_duplicate_database_constraint(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
-            ProfileAttribute.objects.create(profile=self.profile, kind=self.own.kind, value=self.own.value)
+            ProfileAttribute.objects.create(profile=self.profile, kind=self.own.kind, value=self.own.value, label="Alternate")
 
     def test_model_validation_rejects_equivalent_value(self):
         attribute = ProfileAttribute(profile=self.profile, kind="city", value="synthetic  CITY")
