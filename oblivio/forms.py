@@ -51,14 +51,6 @@ class MatchRowForm(forms.ModelForm):
 
 
 class MatchRowSet(forms.BaseInlineFormSet):
-    def __init__(self, *args, page_matches, **kwargs):
-        self.page_matches = page_matches
-        super().__init__(*args, **kwargs)
-
-    def get_queryset(self):
-        # Reuse the ordered, profile-scoped instances loaded for the revision.
-        return self.page_matches
-
     def add_fields(self, form, index):
         super().add_fields(form, index)
         # Compare the entire sequence below instead of querying once per submitted ID.
@@ -71,7 +63,7 @@ class MatchRowSet(forms.BaseInlineFormSet):
         super().clean()
         if any(self.errors):
             return
-        expected = [m.pk for m in self.page_matches]
+        expected = [m.pk for m in self.get_queryset()]
         if self.initial_form_count() != len(expected) or [f.cleaned_data.get("id") for f in self] != expected:
             raise forms.ValidationError("The match selection has changed. Reload the page before saving.")
 
@@ -97,7 +89,8 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
     def __init__(self, *args, page=1, **kwargs):
         super().__init__(*args, **kwargs)
         resource = self.instance
-        self.existing = list(resource.matches.for_profile(resource.profile).order_by("pk"))
+        matches = resource.matches.for_profile(resource.profile).order_by("pk")
+        self.existing = list(matches)
         linked = {m.attribute_id for m in self.existing}
         choices = ProfileAttribute.objects.selectable(resource.profile, linked)
         self.page = Paginator(choices.values_list("pk", flat=True), MatchRows.max_num).get_page(page)
@@ -108,7 +101,7 @@ class ResourceEditForm(ResourceMatchForm, MatchRevisionForm):
         self.initial["revision"] = resource.revision(self.existing, self.visible)
         self.rows = MatchRows(
             self.data if self.is_bound else None, instance=resource,
-            page_matches=[m for m in self.existing if m.attribute_id in self.visible],
+            queryset=matches.filter(attribute_id__in=self.visible),
         )
         self.fields["url"].help_text = (
             "Changing the URL clears previous removal dates and resets unchanged validations to Discovered."
