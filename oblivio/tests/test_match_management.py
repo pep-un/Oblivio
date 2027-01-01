@@ -86,6 +86,57 @@ class MatchManagementTests(TestCase):
         ids, _ = self.filtered_ids()
         self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk, self.removed.pk})
 
+    def test_plain_text_url_and_site_filters_combine_and_count(self):
+        url_match = Match.objects.create(
+            resource=Resource.objects.create(
+                profile=self.profile, url="https://News.Example/path/OWN.example?search=ALPHA"
+            ), attribute=self.email,
+        )
+        ids, response = self.filtered_ids(url="  alpha  ")
+        self.assertEqual(ids, {url_match.pk})
+        self.assertContains(response, 'name="url"')
+        self.assertContains(response, 'name="site"')
+        self.assertContains(response, '1<span class="visually-hidden"> active filter')
+        ids, _ = self.filtered_ids(url="OWN.EXAMPLE")
+        self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk, url_match.pk})
+        ids, _ = self.filtered_ids(site="OWN.EXAMPLE")
+        self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk})
+        ids, response = self.filtered_ids(url="alpha", site="NEWS", kind="email")
+        self.assertEqual(ids, {url_match.pk})
+        self.assertContains(response, '3<span class="visually-hidden"> active filters')
+        ids, response = self.filtered_ids(url="  ", site="  ")
+        self.assertEqual(len(ids), 5)
+        self.assertNotContains(response, 'active filter')
+        ids, _ = self.filtered_ids(site="FOREIGN")
+        self.assertFalse(ids)
+        ids, _ = self.filtered_ids(url="FOREIGN")
+        self.assertFalse(ids)
+
+    def test_site_is_literal_hostname_only_including_ipv6(self):
+        special = Match.objects.create(
+            resource=Resource.objects.create(
+                profile=self.profile, url="https://news.example:8443/path?query=own.example"
+            ), attribute=self.email,
+        )
+        ipv6 = Match.objects.create(
+            resource=Resource.objects.create(
+                profile=self.profile, url="http://[2001:DB8::1]:9090/"
+            ), attribute=self.email,
+        )
+        for query, expected in (
+            ("NEWS.EX", {special.pk}), ("8443", set()), ("path", set()),
+            ("news.example:8443", set()), ("news.example/path", set()),
+            ("news.*", set()), ("2001:db8", {ipv6.pk}), ("9090", set()),
+            ("2001:db8::1", {ipv6.pk}), ("own.example", {self.positive.pk, self.negative.pk, self.discovered.pk}),
+        ):
+            with self.subTest(query=query):
+                ids, _ = self.filtered_ids(site=query)
+                self.assertEqual(ids, expected)
+        ids, _ = self.filtered_ids(url="8443")
+        self.assertEqual(ids, {special.pk})
+        ids, _ = self.filtered_ids(url="%")
+        self.assertFalse(ids)
+
     def test_removal_filters_distinguish_negative_discovered_and_positive(self):
         for state, expected in (
             ("removed", {self.removed.pk}),
@@ -113,11 +164,13 @@ class MatchManagementTests(TestCase):
                   attribute=self.email, validation_status=Match.ValidationStatus.DISCOVERED)
             for i in range(28)
         ])
-        response = self.client.get(self.list_url, {"kind": "email"})
-        self.assertEqual(response.context["table"].paginator.count, 30)
-        self.assertContains(response, "kind=email")
-        next_page = self.client.get(self.list_url, {"kind": "email", "page": 2})
-        self.assertEqual(len(next_page.context["table"].paginated_rows), 5)
+        criteria = {"kind": "email", "url": "own.example", "site": "OWN"}
+        response = self.client.get(self.list_url, criteria)
+        self.assertEqual(response.context["table"].paginator.count, 29)
+        for name, value in criteria.items():
+            self.assertContains(response, f"{name}={value}")
+        next_page = self.client.get(self.list_url, {**criteria, "page": 2})
+        self.assertEqual(len(next_page.context["table"].paginated_rows), 4)
         self.assertNotContains(next_page, "foreign.example")
 
     def test_actions_render_only_when_resolution_is_applicable(self):
