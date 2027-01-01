@@ -15,7 +15,7 @@ This guide applies to human and automated contributors.
 - Prefer native Django conventions, clear domain naming, typed public boundaries where useful, and readable, maintainable object-oriented code. Avoid abstraction without a demonstrated need.
 - Use standard Python formatting, concise docstrings for non-obvious contracts and comments that explain decisions rather than restating code.
 - Handle expected failures explicitly. Avoid broad exception swallowing, hidden side effects and unbounded operations.
-- Keep dependencies minimal, maintained and pinned reproducibly. Document new dependencies and review security and license compatibility.
+- Keep direct dependencies minimal, maintained and versioned in requirements.txt; let pip resolve their transitive dependencies. Document new direct dependencies and review security and license compatibility.
 - Use synthetic examples only. Never commit secrets, real personal data, databases, exports or identifying logs. Report suspected security issues privately to the maintainers, not in public issues.
 - Contributions must comply with [LICENSE](LICENSE). Retain notices for third-party code and assets. Do not copy code or assets without permission. Keep the corresponding source accessible in accordance with the license.
 
