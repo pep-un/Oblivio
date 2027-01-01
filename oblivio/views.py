@@ -4,6 +4,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import Q
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -127,9 +128,10 @@ class ResourceDetailView(ProfileAccessMixin, DetailView):
         return get_object_or_404(self.profile.resources, pk=self.kwargs["pk"])
 
     def get_context_data(self, **kwargs):
-        matches = self.object.matches.for_profile(self.profile).order_by("pk")
         selected = self.kwargs["pk"] if self.by_match else None
-        return super().get_context_data(resource_matches=matches, selected_id=selected, **kwargs)
+        matches = self.object.matches.for_profile(self.profile).alias(chosen=Q(pk=selected)).order_by("-chosen", "pk")
+        page = Paginator(matches, 50).get_page(self.request.GET.get("page"))
+        return super().get_context_data(resource_matches=page, page=page, selected_id=selected, **kwargs)
 
 
 class MatchWriteMixin(FormPageMixin):

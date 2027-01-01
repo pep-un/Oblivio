@@ -6,6 +6,7 @@
   <section class="card p-3 mb-4">
     <h2 class="h5 mb-3">Associated personal data</h2>
     {% block controls %}{% endblock %}
+    {% if page.has_other_pages %}{% bootstrap_pagination page %}{% endif %}
     <div class="table-responsive">
       <table class="table table-sm align-middle">
         <thead><tr>

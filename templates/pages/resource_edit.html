@@ -5,17 +5,14 @@
 <form method="post">
   {% csrf_token %}
   {{ form.revision }}
-  {% with resource_matches=form.rows %}{{ block.super }}{% endwith %}
+  {% with resource_matches=form.rows page=form.page %}{{ block.super }}{% endwith %}
   {% url 'oblivio:resource-detail' object.pk as cancel_url %}
   {% include "widgets/form_actions.html" with label="Save changes" cancel_url=cancel_url only %}
 </form>
 {% endblock %}
 {% block controls %}
   {% bootstrap_form_errors form type="non_fields" %}
-  {% if form.page.has_other_pages %}
-    <p>Save before changing pages. URL changes and “Apply to all” affect every page.</p>
-    {% bootstrap_pagination form.page %}
-  {% endif %}
+  {% if form.page.has_other_pages %}<p>Save before changing pages. URL changes and “Apply to all” affect every page.</p>{% endif %}
   {% bootstrap_field form.attributes %}
   {% bootstrap_field form.confirm_removals %}
   <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
