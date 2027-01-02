@@ -20,8 +20,10 @@ urlpatterns = [
     path("matches/<int:pk>/validation/", views.MatchValidationView.as_view(), name="match-validation"),
     path("matches/<int:pk>/resolution/", views.MatchResolutionView.as_view(), name="match-resolution"),
     path("matches/<int:pk>/delete/", views.MatchDeleteView.as_view(), name="match-delete"),
+    path("matches/<int:pk>/check/", views.ResourceDetailView.as_view(by_match=True, check=True), name="match-check"),
     path("matches/<int:pk>/edit/", views.ResourceDetailView.as_view(by_match=True, edit=True), name="match-edit"),
     path("resources/<int:pk>/", views.ResourceDetailView.as_view(), name="resource-detail"),
+    path("resources/<int:pk>/check/", views.ResourceDetailView.as_view(check=True), name="resource-check"),
     path("resources/<int:pk>/edit/", views.ResourceEditView.as_view(), name="resource-edit"),
     path("profile/", views.ProfileView.as_view(
         require_profile=False, extra_context={"page_title": "Profile"}, page_heading="Create your profile",

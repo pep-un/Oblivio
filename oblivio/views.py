@@ -19,6 +19,7 @@ from django.views.generic import (
 from django_filters.views import FilterView
 from django_tables2 import SingleTableMixin
 
+from .checker import check_resource
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
     MatchCreateForm,
@@ -122,9 +123,11 @@ class MatchListView(MatchQuerySetMixin, SingleTableMixin, FilterView):
 
 class ResourceDetailView(ProfileAccessMixin, DetailView):
     template_name = "pages/match_detail.html"
-    by_match = edit = False
+    by_match = edit = check = False
 
     def get(self, request, pk):
+        if self.check:
+            return HttpResponseNotAllowed(["POST", "OPTIONS"])
         selected = pk if self.by_match else None
         if selected is not None:
             self.object = get_object_or_404(Match.objects.for_profile(self.profile), pk=pk).resource
@@ -132,9 +135,30 @@ class ResourceDetailView(ProfileAccessMixin, DetailView):
                 return redirect("oblivio:resource-edit", self.object.pk)
         else:
             self.object = get_object_or_404(self.profile.resources, pk=pk)
+        return self.render_detail(selected)
+
+    def post(self, request, pk):
+        if not self.check:
+            return HttpResponseNotAllowed(["GET", "HEAD", "OPTIONS"])
+        selected = pk if self.by_match else None
+        if selected is not None:
+            match = get_object_or_404(Match.objects.for_profile(self.profile), pk=pk)
+            self.object = match.resource
+            targets = [match]
+        else:
+            self.object = get_object_or_404(self.profile.resources, pk=pk)
+            targets = list(self.object.matches.for_profile(self.profile).filter(
+                validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE).order_by("pk"))
+        results = check_resource(self.object, targets) if targets else None
+        return self.render_detail(selected, checked=True, check_results=results)
+
+    def render_detail(self, selected, *, checked=False, check_results=None):
         matches = self.object.matches.for_profile(self.profile).alias(chosen=Q(pk=selected)).order_by("-chosen", "pk")
         page = Paginator(matches, 50).get_page(self.request.GET.get("page"))
-        return self.render_to_response(self.get_context_data(resource_matches=page, page=page, selected_id=selected))
+        return self.render_to_response(self.get_context_data(
+            resource_matches=page, page=page, selected_id=selected,
+            checked=checked, check_results=check_results,
+        ))
 
 
 class MatchWriteMixin(FormPageMixin):
