@@ -3,14 +3,14 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.test.utils import CaptureQueriesContext
 from django.test import Client, SimpleTestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oblivio.forms import MatchCreateForm
 from oblivio.models import Match, Resource
 
-from .helpers import PageTests, route, create_owner
+from .helpers import PageTests, create_owner, route
 
 
 class URLTests(SimpleTestCase):

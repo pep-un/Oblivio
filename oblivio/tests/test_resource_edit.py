@@ -7,7 +7,7 @@ from django.views.generic import UpdateView
 
 from oblivio.models import Match, ProfileAttribute, Resource
 
-from .helpers import InventoryTests, reviewed, route, editor_payload
+from .helpers import InventoryTests, editor_payload, reviewed, route
 
 
 class ResourceEditTests(InventoryTests):

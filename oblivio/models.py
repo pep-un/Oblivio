@@ -212,12 +212,7 @@ class Resource(TimestampedModel):
             Match(resource=self, attribute_id=pk, notes=notes) for pk in sorted(attribute_ids)
         ]))
 
-    @transaction.atomic
-    def update_matches(self, *, url: str, attributes, revision: str, confirm_removals: bool,
-                       rows: dict, visible: set, bulk_status: str = "", bulk_all: bool = False) -> tuple[int, int, int]:
-        """Update shared resource data and its match set as a single transaction."""
-        canonical_url = self.canonicalize_url(url)
-        profile = self.profile
+    def _locked_match_snapshot(self, profile, rows, visible, revision):
         profile._lock()
         self.lock_for_update(profile.resources)
         existing = self.matches.select_for_update().snapshot()
@@ -227,30 +222,35 @@ class Resource(TimestampedModel):
             raise ValidationError("These matches have changed. Reload the page before saving.")
         if set(rows) != {m.pk for m in existing if m.attribute_id in visible}:
             raise ValidationError("The match selection has changed. Reload the page.")
+        return existing
 
-        existing_ids = {m.attribute_id for m in existing}
-        selected = {a.pk for a in attributes} | (existing_ids - visible)
+    def _validate_match_selection(self, profile, existing_ids, selected, confirm_removals):
         profile._check_attributes(selected, existing_ids)
         removed = existing_ids - selected
-        retained = {m.pk for m in existing if m.attribute_id in selected}
         if removed and not confirm_removals:
             raise ValidationError({"confirm_removals": "Confirm the permanent deletion of unchecked matches."})
-        bulk_targets = retained if bulk_all else {pk for pk, row in rows.items() if row["bulk_selected"]}
-        if not bulk_status and (bulk_targets or bulk_all):
+        return removed
+
+    def _bulk_match_targets(self, retained, rows, bulk_status, bulk_all):
+        targets = retained if bulk_all else {pk for pk, row in rows.items() if row["bulk_selected"]}
+        if not bulk_status and (targets or bulk_all):
             raise ValidationError("Choose a bulk validation status or clear the bulk selection.")
-        if bulk_status and (not bulk_targets or not bulk_targets <= retained):
+        if bulk_status and (not targets or not targets <= retained):
             raise ValidationError("Select at least one retained match for bulk validation.")
+        return targets
 
-        url_changed = self.url != canonical_url
-        if url_changed:
-            if profile.resources.filter(url=canonical_url).exists():
-                raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
-            self.url = canonical_url
-            self.save(update_fields=["url", "updated_at"])
+    def _update_resource_url(self, profile, canonical_url):
+        if self.url == canonical_url:
+            return False
+        if profile.resources.filter(url=canonical_url).exists():
+            raise ValidationError("This URL already exists. Edit that resource instead; existing histories will not be merged.")
+        self.url = canonical_url
+        self.save(update_fields=["url", "updated_at"])
+        return True
 
+    def _apply_match_updates(self, targets, rows, bulk_targets, bulk_status, url_changed):
         changed = []
         previous_states = {}
-        targets = retained if url_changed or bulk_all else retained & rows.keys()
         for match in self.matches.filter(pk__in=targets):
             row = rows.get(match.pk, {})
             status = row.get("validation_status", match.validation_status)
@@ -265,11 +265,26 @@ class Resource(TimestampedModel):
                 match.notes = notes
                 match.updated_at = timezone.now()
                 changed.append(match)
-
         Match.objects.bulk_update(changed, ["validation_status", "validation_at", "resolved_at", "notes", "updated_at"])
         for match in changed:
             match.record_case_change(previous_states[match.pk])
+        return changed
 
+    @transaction.atomic
+    def update_matches(self, *, url: str, attributes, revision: str, confirm_removals: bool,
+                       rows: dict, visible: set, bulk_status: str = "", bulk_all: bool = False) -> tuple[int, int, int]:
+        """Update shared resource data and its match set as a single transaction."""
+        canonical_url = self.canonicalize_url(url)
+        profile = self.profile
+        existing = self._locked_match_snapshot(profile, rows, visible, revision)
+        existing_ids = {m.attribute_id for m in existing}
+        selected = {a.pk for a in attributes} | (existing_ids - visible)
+        removed = self._validate_match_selection(profile, existing_ids, selected, confirm_removals)
+        retained = {m.pk for m in existing if m.attribute_id in selected}
+        bulk_targets = self._bulk_match_targets(retained, rows, bulk_status, bulk_all)
+        url_changed = self._update_resource_url(profile, canonical_url)
+        targets = retained if url_changed or bulk_all else retained & rows.keys()
+        changed = self._apply_match_updates(targets, rows, bulk_targets, bulk_status, url_changed)
         if removed:
             self.matches.filter(attribute_id__in=removed).delete()
         return self._add_matches(selected - existing_ids), len(removed), len(changed)

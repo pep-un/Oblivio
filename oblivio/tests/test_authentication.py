@@ -2,7 +2,7 @@ from django.contrib.auth import SESSION_KEY, get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from .helpers import PageTests, route, create_owner
+from .helpers import PageTests, create_owner, route
 
 User = get_user_model()
 

@@ -8,7 +8,7 @@ from oblivio.filters import ProfileAttributeFilter
 from oblivio.models import Profile, ProfileAttribute
 from oblivio.tables import ProfileAttributeTable
 
-from .helpers import PageTests, route, create_owner
+from .helpers import PageTests, create_owner, route
 
 User = get_user_model()
 

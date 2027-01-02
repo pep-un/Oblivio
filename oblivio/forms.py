@@ -3,7 +3,6 @@ from django.core.paginator import Paginator
 
 from .models import Case, Event, Match, ProfileAttribute, Resource
 
-
 ProfileAttributeForm = forms.modelform_factory(
     ProfileAttribute, fields=["kind", "value", "label", "active"], labels={"label": "Label (optional)"},
 )

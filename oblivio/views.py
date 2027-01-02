@@ -9,14 +9,24 @@ from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils.functional import cached_property
-from django.views.generic import DeleteView, DetailView, FormView, RedirectView, UpdateView
+from django.views.generic import (
+    DeleteView,
+    DetailView,
+    FormView,
+    RedirectView,
+    UpdateView,
+)
 from django_filters.views import FilterView
 from django_tables2 import SingleTableMixin
 
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
-    MatchCreateForm, MatchQuickValidationForm, MatchResolutionForm, MatchRevisionForm,
-    ProfileAttributeForm, ResourceEditForm,
+    MatchCreateForm,
+    MatchQuickValidationForm,
+    MatchResolutionForm,
+    MatchRevisionForm,
+    ProfileAttributeForm,
+    ResourceEditForm,
 )
 from .models import Match, Profile, ProfileAttribute
 from .tables import MatchTable, ProfileAttributeTable
