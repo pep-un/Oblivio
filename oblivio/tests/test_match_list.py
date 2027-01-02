@@ -144,14 +144,28 @@ class MatchListTests(InventoryTests):
         response = self.client.get(self.url, {"validation_status": "all"})
         self.assertContains(response, "resource-card")
         self.assertContains(response, "match-line")
-        self.assertContains(response, "btn btn-sm btn-success")
+        self.assertContains(response, "btn btn-success")
+        self.assertContains(response, "btn btn-outline-danger")
+        self.assertContains(response, "btn btn-danger")
+        self.assertContains(response, "btn btn-outline-success")
         self.assertContains(response, "bi-hand-thumbs-up-fill")
-        self.assertContains(response, "btn btn-sm btn-danger")
         self.assertContains(response, "bi-hand-thumbs-down-fill")
         self.assertContains(response, "bi-box-arrow-up-right")
         self.assertContains(response, 'target="_blank"')
         self.assertContains(response, case.get_absolute_url())
-        self.assertNotContains(response, "Open case")
+        self.assertContains(response, "bi-briefcase")
+        self.assertContains(response, '<details class="resource-matches" open>')
+        self.assertContains(response, '<span class="badge text-bg-info">Online</span>')
+        self.assertNotContains(response, ">Open case #")
+        self.assertNotContains(response, "1 to review")
+        self.assertNotContains(response, "1 to erase")
+        self.assertNotContains(response, '<span class="small text-secondary">Not applicable</span>')
+        self.assertNotContains(response, '<span class="small text-secondary">Not removed</span>')
+        self.assertNotContains(response, "Confirmed negative matches are hidden by default")
+        self.assertRegex(
+            response.content.decode(),
+            r'<article class="list-group-item match-line"[^>]*>\s*<div[^>]*>\s*<span class="text-secondary small">#2</span>',
+        )
         group = response.context["resource_groups"][0]
         self.assertEqual(group["cases"], [case])
         self.assertEqual(group["unassigned_count"], 1)
@@ -163,6 +177,8 @@ class MatchListTests(InventoryTests):
         page_two = self.client.get(self.url, {"page": 2, "per_page": "1000000"})
         self.assertEqual(len(page_one.context["resource_groups"]), 10)
         self.assertEqual(len(page_two.context["resource_groups"]), 2)
+        self.assertContains(page_one, '<details class="resource-matches" open>', count=10)
+        self.assertContains(page_two, '<details class="resource-matches" open>', count=2)
         self.assertEqual(page_one.context["page"].paginator.count, 12)
         self.assertEqual(
             {match.pk for match in matches} - set(self.match_ids(page_one)) - set(self.match_ids(page_two)),

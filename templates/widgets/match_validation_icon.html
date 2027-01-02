@@ -1,7 +1,13 @@
 {% if record.is_discovered %}
   {% include "widgets/match_validation.html" with record=record hide_label=True detail_origin=detail_origin %}
 {% elif record.validation_status == "confirmed_positive" %}
-  <a class="btn btn-sm btn-success" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirmed positive" aria-label="Confirmed positive — edit validation"><span class="bi bi-hand-thumbs-up-fill" aria-hidden="true"></span></a>
+  <div class="btn-group btn-group-sm validation-thumbs" role="group" aria-label="Match validation">
+    <a class="btn btn-success p-0 d-inline-flex align-items-center justify-content-center" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirmed positive" aria-label="Confirmed positive — edit validation"><span class="bi bi-hand-thumbs-up-fill" aria-hidden="true"></span></a>
+    <a class="btn btn-outline-danger p-0 d-inline-flex align-items-center justify-content-center" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirm negative" aria-label="Confirm negative — edit validation"><span class="bi bi-hand-thumbs-down" aria-hidden="true"></span></a>
+  </div>
 {% elif record.validation_status == "confirmed_negative" %}
-  <a class="btn btn-sm btn-danger" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirmed negative" aria-label="Confirmed negative — edit validation"><span class="bi bi-hand-thumbs-down-fill" aria-hidden="true"></span></a>
+  <div class="btn-group btn-group-sm validation-thumbs" role="group" aria-label="Match validation">
+    <a class="btn btn-outline-success p-0 d-inline-flex align-items-center justify-content-center" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirm positive" aria-label="Confirm positive — edit validation"><span class="bi bi-hand-thumbs-up" aria-hidden="true"></span></a>
+    <a class="btn btn-danger p-0 d-inline-flex align-items-center justify-content-center" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirmed negative" aria-label="Confirmed negative — edit validation"><span class="bi bi-hand-thumbs-down-fill" aria-hidden="true"></span></a>
+  </div>
 {% endif %}
