@@ -1,0 +1,11 @@
+{% autoescape off %}Madame, Monsieur,
+
+{% if request_date %}Faisant suite à notre demande du {{ request_date|date:"Y-m-d" }}{% else %}Faisant suite à notre demande initiale ([date de la demande initiale]){% endif %}, nous vous rappelons que l’effacement des données personnelles indiquées ci-dessous reste nécessaire.
+
+{% for match in matches %}- {{ match.kind }} : {{ match.url }}
+{% endfor %}
+Nous vous remercions de confirmer cet effacement et de nous informer des mesures prises dans les meilleurs délais.
+
+Veuillez agréer, Madame, Monsieur, l’expression de nos salutations distinguées.
+{{ profile_name }}
+{% endautoescape %}

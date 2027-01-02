@@ -1,0 +1,11 @@
+{% autoescape off %}Gentili Signore e Signori,
+
+{% if request_date %}In riferimento alla nostra richiesta del {{ request_date|date:"Y-m-d" }}{% else %}In riferimento alla nostra richiesta originale ([data della richiesta originale]){% endif %}, vi ricordiamo che la cancellazione dei dati personali indicati di seguito è ancora necessaria.
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Vi ringraziamo di confermare la cancellazione di questi dati e di informarci delle misure adottate senza ritardo ingiustificato.
+
+Cordiali saluti,
+{{ profile_name }}
+{% endautoescape %}

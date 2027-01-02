@@ -1,0 +1,11 @@
+{% autoescape off %}Dear Sir or Madam,
+
+Pursuant to Article 17 of the General Data Protection Regulation (GDPR), we hereby request the erasure of the personal data listed below.
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Please confirm the erasure of this data and inform us of the measures taken without undue delay.
+
+Yours faithfully,
+{{ profile_name }}
+{% endautoescape %}

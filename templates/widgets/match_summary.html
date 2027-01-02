@@ -10,7 +10,7 @@
     {% endif %}
     <div class="ms-auto d-flex align-items-center gap-1">
       {% if match.resolution_action == "remove" %}
-        <a class="btn btn-sm btn-outline-primary" href="{% url 'oblivio:match-resolution' match.pk %}" title="Mark removed" aria-label="Mark match removed"><span class="bi bi-check-circle" aria-hidden="true"></span></a>
+        <a class="btn btn-sm btn-primary" href="{% url 'oblivio:match-resolution' match.pk %}" title="Mark removed" aria-label="Mark match removed"><span class="bi bi-check-circle" aria-hidden="true"></span></a>
       {% elif match.resolution_action == "reopen" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'oblivio:match-resolution' match.pk %}" title="Reopen" aria-label="Reopen match"><span class="bi bi-arrow-counterclockwise" aria-hidden="true"></span></a>
       {% endif %}

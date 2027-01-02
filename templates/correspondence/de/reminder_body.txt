@@ -1,0 +1,11 @@
+{% autoescape off %}Sehr geehrte Damen und Herren,
+
+{% if request_date %}Bezug nehmend auf unseren Antrag vom {{ request_date|date:"Y-m-d" }}{% else %}Bezug nehmend auf unseren ursprünglichen Antrag ([Datum des ursprünglichen Antrags]){% endif %}, erinnern wir Sie hiermit daran, dass die Löschung der unten aufgeführten personenbezogenen Daten noch aussteht.
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Wir bitten Sie, die Löschung dieser Daten zu bestätigen und uns innerhalb angemessener Frist über die ergriffenen Maßnahmen zu informieren.
+
+Mit freundlichen Grüßen
+{{ profile_name }}
+{% endautoescape %}

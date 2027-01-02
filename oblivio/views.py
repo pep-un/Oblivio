@@ -19,10 +19,12 @@ from django.views.generic import (
 )
 from django_filters.views import FilterView
 
+from .correspondence import eligible_matches, render_draft
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
     CaseActionForm,
     CaseForm,
+    CorrespondenceForm,
     MatchCreateForm,
     MatchEditForm,
     MatchQuickValidationForm,
@@ -31,7 +33,7 @@ from .forms import (
     ProfileAttributeForm,
     ResourceEditForm,
 )
-from .models import Case, Match, Profile, ProfileAttribute
+from .models import Case, Event, Match, Profile, ProfileAttribute
 from .tables import CaseTable, ProfileAttributeTable
 
 
@@ -113,6 +115,27 @@ class MatchQuerySetMixin(ProfileAccessMixin):
         return Match.objects.for_profile(self.profile).order_by("-created_at", "-pk")
 
 
+def build_resource_group(resource, matches):
+    rows = list(matches)
+    cases = {row.case_id: row.case for row in rows if row.case_id}
+    return {
+        "resource": resource,
+        "matches": rows,
+        "review_count": sum(row.is_discovered for row in rows),
+        "positive_count": sum(
+            row.validation_status == Match.ValidationStatus.CONFIRMED_POSITIVE and not row.is_resolved
+            for row in rows
+        ),
+        "removed_count": sum(row.is_resolved for row in rows),
+        "negative_count": sum(
+            row.validation_status == Match.ValidationStatus.CONFIRMED_NEGATIVE for row in rows
+        ),
+        "cases": list(cases.values()),
+        "unassigned_count": sum(row.case_id is None for row in rows),
+        "new_case_match": next((row for row in rows if row.case_id is None), None),
+    }
+
+
 class MatchListView(MatchQuerySetMixin, FilterView):
     template_name = "pages/matches.html"
     filterset_class = MatchFilter
@@ -135,24 +158,7 @@ class MatchListView(MatchQuerySetMixin, FilterView):
         page = Paginator(resources, self.resources_per_page).get_page(self.request.GET.get("page"))
         groups = []
         for resource in page:
-            rows = list(resource.filtered_matches)
-            cases = {row.case_id: row.case for row in rows if row.case_id}
-            groups.append({
-                "resource": resource,
-                "matches": rows,
-                "review_count": sum(row.is_discovered for row in rows),
-                "positive_count": sum(
-                    row.validation_status == Match.ValidationStatus.CONFIRMED_POSITIVE and not row.is_resolved
-                    for row in rows
-                ),
-                "removed_count": sum(row.is_resolved for row in rows),
-                "negative_count": sum(
-                    row.validation_status == Match.ValidationStatus.CONFIRMED_NEGATIVE for row in rows
-                ),
-                "cases": list(cases.values()),
-                "unassigned_count": sum(row.case_id is None for row in rows),
-                "new_case_match": next((row for row in rows if row.case_id is None), None),
-            })
+            groups.append(build_resource_group(resource, resource.filtered_matches))
         context.update(resource_groups=groups, page=page, match_count=self.object_list.count())
         return context
 
@@ -241,7 +247,14 @@ class MatchValidationView(MatchWriteMixin, MatchQuerySetMixin, UpdateView):
         params = self.request.GET
         origin = self.request.POST.get("detail")
         if origin:
-            page = {"page": params["page"]} if "page" in params else {}
+            page = {key: params[key] for key in ("page", "matches_page") if key in params}
+            if origin.startswith("case-"):
+                case_id = origin.removeprefix("case-")
+                if (
+                    case_id.isascii() and case_id.isdecimal() and len(case_id) <= 18
+                    and self.object.case_id == int(case_id)
+                ):
+                    return reverse("oblivio:case-detail", args=[case_id], query=page)
             if origin.isascii() and origin.isdecimal() and len(origin) <= 18:
                 return reverse("oblivio:match-detail", args=[origin], query=page)
             return reverse("oblivio:resource-detail", args=[self.object.resource_id], query=page)
@@ -353,10 +366,23 @@ class CaseDetail(CaseScope, DetailView):
         return self.case
 
     def get_context_data(self, **kwargs):
-        matches = self.case.matches.for_profile(self.profile).order_by("pk")
+        matches = self.case.matches.for_profile(self.profile).select_related("case").order_by("pk")
+        match_page = Paginator(matches, 50).get_page(self.request.GET.get("matches_page"))
+        grouped = {}
+        for match in match_page:
+            group = grouped.setdefault(
+                match.resource_id, {"resource": match.resource, "matches": []},
+            )
+            group["matches"].append(match)
+        resource_groups = [
+            build_resource_group(group["resource"], group["matches"])
+            for group in grouped.values()
+        ]
         return super().get_context_data(
             case=self.case,
-            matches=Paginator(matches, 50).get_page(self.request.GET.get("matches_page")),
+            matches=match_page,
+            resource_groups=resource_groups,
+            detail_origin=f"case-{self.case.pk}",
             events=Paginator(self.case.events.all(), 30).get_page(self.request.GET.get("page")),
             **kwargs,
         )
@@ -410,6 +436,42 @@ class CaseAction(CaseOperation):
     def perform(self, form):
         self.case.add_action(**form.cleaned_data)
         return redirect(self.case)
+
+
+class CaseCorrespondence(CaseScope, FormPageMixin, FormView):
+    form_class = CorrespondenceForm
+    template_name = "pages/correspondence.html"
+    page_heading = "Correspondence"
+    submit_label = "Preview draft"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            case=self.case, has_eligible=eligible_matches(self.case).exists(), **kwargs,
+        )
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs() | {"case": self.case}
+        if self.request.method == "GET":
+            original = self.case.events.filter(event_type=Event.Type.REQUEST).order_by("occurred_at").first()
+            if original:
+                kwargs["initial"] = {"request_date": original.occurred_at.date()}
+        return kwargs
+
+    def form_valid(self, form):
+        kind = form.cleaned_data["kind"]
+        try:
+            subject, body = render_draft(
+                self.case, form.cleaned_data["matches"],
+                kind=kind, request_date=form.cleaned_data["request_date"],
+                language=form.cleaned_data["language"] or "en",
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        sent_event_type = Event.Type.REQUEST.value if kind == "request" else Event.Type.REMINDER.value
+        return self.render_to_response(self.get_context_data(
+            form=form, subject=subject, body=body, sent_event_type=sent_event_type,
+        ))
 
 
 class CaseResolution(CaseDetail):

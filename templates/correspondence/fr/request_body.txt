@@ -1,0 +1,11 @@
+{% autoescape off %}Madame, Monsieur,
+
+Conformément à l’article 17 du Règlement général sur la protection des données (RGPD), nous vous demandons formellement l’effacement des données personnelles indiquées ci-dessous.
+
+{% for match in matches %}- {{ match.kind }} : {{ match.url }}
+{% endfor %}
+Nous vous remercions de confirmer cet effacement et de nous informer des mesures prises dans les meilleurs délais.
+
+Veuillez agréer, Madame, Monsieur, l’expression de nos salutations distinguées.
+{{ profile_name }}
+{% endautoescape %}

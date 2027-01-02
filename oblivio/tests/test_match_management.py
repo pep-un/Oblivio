@@ -152,10 +152,18 @@ class MatchManagementTests(InventoryTests):
         for match in (self.negative, self.discovered, self.foreign_match):
             self.assertNotContains(response, self.action_url(match, "resolution"))
         self.assertContains(response, "Mark removed", count=1)
+        self.assertContains(
+            response,
+            f'class="btn btn-sm btn-primary" href="{self.action_url(self.positive, "resolution")}"',
+        )
         self.assertContains(response, 'title="Reopen"', count=1)
         self.assertContains(self.client.get(self.action_url(self.negative, "detail")), "Delete match")
         detail = self.client.get(self.action_url(self.positive, "detail"))
         self.assertShows(detail, "Mark removed", "Delete match")
+        self.assertContains(
+            detail,
+            f'class="btn btn-primary btn-sm" href="{self.action_url(self.positive, "resolution")}"',
+        )
         for match in (self.negative, self.discovered, self.removed):
             detail = self.client.get(self.action_url(match, "detail"))
             self.assertContains(detail, 'disabled>Mark removed</button>')

@@ -85,6 +85,7 @@ SIM-07–15 cover batched match writes, paginated editing, URL validation, norma
 - **Deliverables:** Trusted text templates, rendering service, scoped selection form, selectable subject/body preview.
 - **Acceptance:** Draft uses current profile, selected eligible matches and case context; reminder can use original request date or placeholder; foreign/negative matches cannot enter a draft; no raw sensitive values by default; generation does not send anything or record a sent event.
 - **Verification:** Both template renders, empty/invalid selections, placeholders, HTML escaping, non-delivery and no unintended state changes.
+- **Status:** Implemented for review on vibe/ob-09-e2c9f8; approval pending.
 
 ### [ ] OB-10 — Erasure management release gate
 

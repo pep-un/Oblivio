@@ -1,0 +1,11 @@
+{% autoescape off %}Sehr geehrte Damen und Herren,
+
+Gemäß Artikel 17 der Datenschutz-Grundverordnung (DSGVO) beantragen wir hiermit die Löschung der unten aufgeführten personenbezogenen Daten.
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Wir bitten Sie, die Löschung dieser Daten zu bestätigen und uns innerhalb angemessener Frist über die ergriffenen Maßnahmen zu informieren.
+
+Mit freundlichen Grüßen
+{{ profile_name }}
+{% endautoescape %}
