@@ -84,8 +84,9 @@ its timeline, including private comments, but preserves its matches.
 To run the checks from the repository root:
 
 ```sh
-python -m pip install ruff==0.11.12
+python -m pip install -r requirements-dev.txt
 ruff check .
+pip-audit -r requirements.txt
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test
