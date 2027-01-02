@@ -1,6 +1,6 @@
 {% load django_bootstrap5 %}
 {% with active_count=filter.form.changed_data|length %}
-  <details class="dropdown filter-dropdown d-inline-block"{% if filter.form.errors %} open{% endif %}>
+  <details class="dropdown filter-dropdown d-inline-block"{% if filter.form.errors or filter_open %} open{% endif %}>
     <summary class="btn btn-outline-secondary dropdown-toggle">
       <span class="bi bi-funnel" aria-hidden="true"></span> Filters
       {% if filter.form.is_valid and active_count %}<span class="badge rounded-pill text-bg-primary ms-1">{{ active_count }}<span class="visually-hidden"> active filter{{ active_count|pluralize }}</span></span>{% endif %}

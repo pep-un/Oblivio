@@ -4,7 +4,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Case, Func, Q, Value, When
+from django.db.models import Case, Func, Prefetch, Value, When
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -17,11 +17,11 @@ from django.views.generic import (
     UpdateView,
 )
 from django_filters.views import FilterView
-from django_tables2 import SingleTableMixin
 
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
     MatchCreateForm,
+    MatchEditForm,
     MatchQuickValidationForm,
     MatchResolutionForm,
     MatchRevisionForm,
@@ -29,7 +29,7 @@ from .forms import (
     ResourceEditForm,
 )
 from .models import Match, Profile, ProfileAttribute
-from .tables import MatchTable, ProfileAttributeTable
+from .tables import ProfileAttributeTable
 
 
 class FormPageMixin:
@@ -110,31 +110,76 @@ class MatchQuerySetMixin(ProfileAccessMixin):
         return Match.objects.for_profile(self.profile).order_by("-created_at", "-pk")
 
 
-class MatchListView(MatchQuerySetMixin, SingleTableMixin, FilterView):
+class MatchListView(MatchQuerySetMixin, FilterView):
     template_name = "pages/matches.html"
     filterset_class = MatchFilter
-    table_class = MatchTable
     extra_context = {"source_url": lambda: settings.OBLIVIO_SOURCE_URL}
+    resources_per_page = 10
 
-    def get_table_kwargs(self):
-        return {"empty_text": "No matches match these filters."} if self.filterset.has_filters else {}
+    def get_filterset_kwargs(self, filterset_class):
+        kwargs = super().get_filterset_kwargs(filterset_class)
+        kwargs["data"] = self.request.GET
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if not self.profile:
+            context.update(
+                resource_groups=[], page=Paginator([], self.resources_per_page).get_page(1), match_count=0,
+            )
+            return context
+
+        visible_ids = self.object_list.values("pk")
+        matches = self.object_list.select_related("resource", "attribute", "case").order_by(
+            "resource_id", "attribute__kind", "attribute__value", "pk",
+        )
+        resources = self.profile.resources.filter(matches__in=visible_ids).distinct().order_by("-updated_at", "-pk")
+        resources = resources.prefetch_related(Prefetch("matches", queryset=matches, to_attr="filtered_matches"))
+        page = Paginator(resources, self.resources_per_page).get_page(self.request.GET.get("page"))
+        groups = []
+        for resource in page:
+            rows = list(resource.filtered_matches)
+            groups.append({
+                "resource": resource,
+                "matches": rows,
+                "review_count": sum(row.is_discovered for row in rows),
+                "positive_count": sum(
+                    row.validation_status == Match.ValidationStatus.CONFIRMED_POSITIVE and not row.is_resolved
+                    for row in rows
+                ),
+                "removed_count": sum(row.is_resolved for row in rows),
+                "negative_count": sum(
+                    row.validation_status == Match.ValidationStatus.CONFIRMED_NEGATIVE for row in rows
+                ),
+            })
+        context.update(resource_groups=groups, page=page, match_count=self.object_list.count())
+        return context
+
+
+class MatchDetailView(ProfileAccessMixin, DetailView):
+    template_name = "pages/match_detail.html"
+
+    def get_object(self, queryset=None):
+        return get_object_or_404(Match.objects.for_profile(self.profile), pk=self.kwargs["pk"])
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(match=self.object, detail_origin=self.object.pk, **kwargs)
 
 
 class ResourceDetailView(ProfileAccessMixin, DetailView):
-    template_name = "pages/match_detail.html"
-    by_match = edit = False
+    template_name = "pages/resource_detail.html"
 
-    def get(self, request, pk):
-        selected = pk if self.by_match else None
-        if selected is not None:
-            self.object = get_object_or_404(Match.objects.for_profile(self.profile), pk=pk).resource
-            if self.edit:
-                return redirect("oblivio:resource-edit", self.object.pk)
-        else:
-            self.object = get_object_or_404(self.profile.resources, pk=pk)
-        matches = self.object.matches.for_profile(self.profile).alias(chosen=Q(pk=selected)).order_by("-chosen", "pk")
+    def get_object(self, queryset=None):
+        return get_object_or_404(self.profile.resources, pk=self.kwargs["pk"])
+
+    def get_context_data(self, **kwargs):
+        matches = self.object.matches.for_profile(self.profile).order_by(
+            "attribute__kind", "attribute__value", "pk",
+        )
         page = Paginator(matches, 50).get_page(self.request.GET.get("page"))
-        return self.render_to_response(self.get_context_data(resource_matches=page, page=page, selected_id=selected))
+        return super().get_context_data(
+            resource=self.object, resource_matches=page, page=page, detail_origin="resource", **kwargs,
+        )
 
 
 class MatchWriteMixin(FormPageMixin):
@@ -153,6 +198,28 @@ class MatchWriteMixin(FormPageMixin):
             messages.success(self.request, message)
             return redirect(self.get_success_url())
         return self.form_invalid(form)
+
+
+class MatchEditView(MatchWriteMixin, MatchQuerySetMixin, UpdateView):
+    template_name = "pages/match_edit.html"
+    form_class = MatchEditForm
+
+    def get_initial(self):
+        return {
+            "revision": self.object.revision,
+            "validation_status": self.object.validation_status,
+            "notes": self.object.notes,
+        }
+
+    def save_matches(self, form):
+        data = form.cleaned_data
+        self.object.update_review(
+            profile=self.profile, revision=data["revision"], status=data["validation_status"], notes=data["notes"],
+        )
+        return "Match updated."
+
+    def get_success_url(self):
+        return self.object.get_absolute_url()
 
 
 class MatchValidationView(MatchWriteMixin, MatchQuerySetMixin, UpdateView):

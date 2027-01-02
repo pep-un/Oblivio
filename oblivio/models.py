@@ -383,6 +383,19 @@ class Match(TimestampedModel):
         self.record_case_change(previous)
 
     @transaction.atomic
+    def update_review(self, *, profile: Profile, revision: str, status: str, notes: str):
+        self._lock_for_review(profile, revision)
+        previous = self.validation_status, self.is_resolved
+        validated = self.apply_validation(status)
+        if not validated and self.notes == notes:
+            return False
+        self.notes = notes
+        self.updated_at = timezone.now()
+        self.save(update_fields=["validation_status", "validation_at", "resolved_at", "notes", "updated_at"])
+        self.record_case_change(previous)
+        return True
+
+    @transaction.atomic
     def update_resolution(self, *, profile: Profile, revision: str, action: str, note: str):
         """Mark a confirmed positive match removed or reopen it, with a required note."""
         self._lock_for_review(profile, revision)

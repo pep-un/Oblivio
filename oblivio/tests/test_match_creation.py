@@ -84,7 +84,7 @@ class MatchCreationTests(PageTests):
             self.assertRedirects(response, route("match-list"), fetch_redirect_response=False)
             page = self.client.get(route("match-list"))
             self.assertContains(page, "Matches created: 3. Already existing: 0.")
-            self.assertContains(page, "https://example.org/", count=3)
+            self.assertEqual(len(page.context["resource_groups"][0]["matches"]), 3)
             self.assertContains(page, 'aria-label="Confirm discovered match"', count=3)
             resource = Resource.objects.get()
             self.assertEqual(resource.profile, self.profile)

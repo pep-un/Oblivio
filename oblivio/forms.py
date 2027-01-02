@@ -117,6 +117,11 @@ class MatchQuickValidationForm(MatchRevisionForm):
     ])
 
 
+class MatchEditForm(MatchRevisionForm):
+    validation_status = forms.ChoiceField(choices=Match.ValidationStatus.choices)
+    notes = forms.CharField(required=False, strip=False, widget=forms.Textarea({"rows": 4}))
+
+
 class MatchResolutionForm(MatchRevisionForm):
     action = forms.ChoiceField(choices=[("remove", "Mark removed"), ("reopen", "Reopen")], widget=forms.HiddenInput)
     note = forms.CharField(
@@ -139,14 +144,29 @@ class CaseForm(RevisionForm, forms.ModelForm):
         model = Case
         fields = ["title", "description"]
 
-    def __init__(self, *args, page=1, **kwargs):
+    def __init__(self, *args, page=1, initial_match=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.match_page = Paginator(self.instance.available_matches(), 100).get_page(page)
+        available = self.instance.available_matches()
+        initial = None
+        if initial_match:
+            try:
+                initial_pk = int(initial_match)
+            except (TypeError, ValueError):
+                initial_pk = None
+            if initial_pk is not None:
+                initial = available.filter(pk=initial_pk).first()
+        self.match_page = Paginator(available, 100).get_page(page)
         rows = list(self.match_page)
+        if initial and initial.pk not in {row.pk for row in rows}:
+            rows.append(initial)
+            rows.sort(key=lambda row: row.pk)
         self.visible = {row.pk for row in rows}
-        self.fields["matches"].queryset = self.instance.available_matches().filter(pk__in=self.visible)
+        self.fields["matches"].queryset = available.filter(pk__in=self.visible)
         if not self.is_bound:
-            self.initial["matches"] = [row.pk for row in rows if row.case_id]
+            selected = [row.pk for row in rows if row.case_id]
+            if initial and initial.pk not in selected:
+                selected.append(initial.pk)
+            self.initial["matches"] = selected
             self.initial["revision"] = self.instance.selection_revision(rows)
 
 

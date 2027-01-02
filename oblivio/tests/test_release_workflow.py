@@ -120,7 +120,10 @@ class ReleaseWorkflowTests(PageTests):
                 "url": "DEMO", "site": "EXPOSURE", "kind": "email",
                 "validation_status": Match.ValidationStatus.CONFIRMED_POSITIVE, "removal": "removed",
             })
-            self.assertEqual([row.record.pk for row in filtered.context["table"].paginated_rows], [positive.pk])
+            self.assertEqual(
+                [match.pk for group in filtered.context["resource_groups"] for match in group["matches"]],
+                [positive.pk],
+            )
             self.assertContains(filtered, '5<span class="visually-hidden"> active filters')
 
             delete = route("match-delete", discovered.pk)
@@ -164,9 +167,9 @@ class ReleaseWorkflowTests(PageTests):
                 with self.subTest(user=user.username, route=name):
                     own_url = route(name, own.pk)
                     foreign_url = route(name, foreign.pk)
-                    self.assertEqual(client.get(own_url).status_code, 302 if name == "match-edit" else 200)
+                    self.assertEqual(client.get(own_url).status_code, 200)
                     self.assertEqual(client.get(foreign_url).status_code, 404)
-                    expected = 405 if name in ("match-detail", "match-edit") else 404
+                    expected = 405 if name == "match-detail" else 404
                     self.assertEqual(self.post(client, foreign_url, {"note": "Forbidden"}).status_code, expected)
 
             for url in [

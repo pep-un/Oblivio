@@ -30,7 +30,7 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 ## Local development
 
 The project currently provides authentication, profile management, manual match creation,
-a paginated match inventory, individual details and shared resource editing.
+a resource-grouped match inventory with quick filters, dedicated match details/editing and shared resource editing.
 The inventory supports URL, site, type, validation and removal filters, manual resolution/reopening
 and confirmed match deletion. Cases group matches and track erasure actions. Python 3.12+ is required.
 

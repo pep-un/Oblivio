@@ -1,59 +1,52 @@
 {% extends "main.html" %}
-{% load django_bootstrap5 %}
-{% block title %}Resource details{% endblock %}
+{% block title %}Match #{{ match.pk }}{% endblock %}
 {% block content %}
-  {% include "widgets/resource_header.html" with editing=form %}
-  <section class="card p-3 mb-4">
-    <h2 class="h5 mb-3">Associated personal data</h2>
-    {% block controls %}{% endblock %}
-    {% if page.has_other_pages %}{% bootstrap_pagination page %}{% endif %}
-    <div class="table-responsive">
-      <table class="table table-sm align-middle">
-        <thead><tr>
-          {% if form %}<th scope="col">Select</th>{% endif %}
-          <th scope="col" class="match-col-type">Personal data</th>
-          <th scope="col" class="match-col-validation">Validation</th>
-          <th scope="col" class="match-col-removal">Removal</th>
-          <th scope="col">Notes</th>
-          <th scope="col" class="text-end">Actions</th>
-        </tr></thead>
-        <tbody>
-        {% for row in resource_matches %}
-          {% with record=row.instance|default:row %}
-          <tr id="match-{{ record.pk }}"{% if record.pk == selected_id %} class="table-active" aria-current="location"{% endif %}>
-            {% if form %}
-              <td>
-                {% for hidden in row.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
-                {% bootstrap_form_errors row type="non_fields" %}
-                {% bootstrap_field row.bulk_selected show_label="skip" wrapper_class="mb-0" %}
-              </td>
-            {% endif %}
-            <th scope="row" class="fw-normal text-break match-col-type">
-              {{ record.attribute.get_kind_display }}{% if record.attribute.label %} ({{ record.attribute.label }}){% endif %}
-              <div class="text-secondary small">{{ record.attribute.value }}</div>
-              {% if not record.attribute.active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
-            </th>
-            <td class="match-col-validation">
-              {% if form %}{% bootstrap_field row.validation_status show_label="skip" wrapper_class="mb-0" %}
-              {% else %}{% include "widgets/match_validation.html" %}{% endif %}
-              {% if record.validation_at %}<div class="text-secondary small">{{ record.validation_at }}</div>{% endif %}
-            </td>
-            <td class="match-col-removal text-nowrap">
-              {{ record.get_removal_display }}
-              {% if record.resolved_at %}<div class="text-secondary small">{{ record.resolved_at }}</div>{% endif %}
-            </td>
-            <td class="text-break">
-              {% if form %}{% bootstrap_field row.notes show_label="skip" wrapper_class="mb-0" %}
-              {% else %}{{ record.notes|linebreaksbr|default:"—" }}{% endif %}
-            </td>
-            <td class="text-end text-nowrap">{% if record.pk %}{% include "widgets/match_actions.html" with match=record only %}{% endif %}</td>
-          </tr>
-          {% endwith %}
-        {% empty %}
-          <tr><td colspan="{{ form|yesno:'6,5' }}">No matches on this page.</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <h1 class="h3 mb-0">Match #{{ match.pk }}</h1>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'oblivio:match-list' %}">Back to matches</a>
+    <a class="btn btn-primary" href="{% url 'oblivio:match-edit' match.pk %}"><span class="bi bi-pencil" aria-hidden="true"></span> Edit match</a>
+  </div>
+</div>
+<section class="card p-3 mb-4">
+  <h2 class="h5 mb-3">Personal data</h2>
+  <dl class="row mb-0">
+    <dt class="col-sm-3">Type</dt><dd class="col-sm-9">{{ match.attribute.get_kind_display }}</dd>
+    <dt class="col-sm-3">Label</dt><dd class="col-sm-9 text-break">{{ match.attribute.label|default:"—" }}</dd>
+    <dt class="col-sm-3">Value</dt><dd class="col-sm-9 text-break">{{ match.attribute.value }}</dd>
+    <dt class="col-sm-3">Attribute status</dt><dd class="col-sm-9">{% if match.attribute.active %}Active{% else %}Inactive{% endif %}</dd>
+  </dl>
+</section>
+<section class="card p-3 mb-4">
+  <h2 class="h5 mb-3">Exposure and tracking</h2>
+  <dl class="row">
+    <dt class="col-sm-3">Resource</dt><dd class="col-sm-9 text-break"><a href="{{ match.resource.url }}" target="_blank" rel="noopener noreferrer">{{ match.resource.url }}</a></dd>
+    <dt class="col-sm-3">Site</dt><dd class="col-sm-9">{{ match.resource.hostname }}</dd>
+    <dt class="col-sm-3">Validation</dt><dd class="col-sm-9">{{ match.get_validation_status_display }}{% if match.validation_at %}<div class="text-secondary small">{{ match.validation_at }}</div>{% endif %}</dd>
+    <dt class="col-sm-3">Removal</dt><dd class="col-sm-9">{{ match.get_removal_display }}{% if match.resolved_at %}<div class="text-secondary small">{{ match.resolved_at }}</div>{% endif %}</dd>
+    <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ match.created_at }}</dd>
+    <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ match.updated_at }}</dd>
+  </dl>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    {% include "widgets/match_validation.html" with record=match detail_origin=detail_origin %}
+    {% include "widgets/match_actions.html" with match=match %}
+  </div>
+</section>
+<section class="card p-3 mb-4">
+  <h2 class="h5 mb-3">Case</h2>
+  {% if match.case %}
+    <p><a href="{{ match.case.get_absolute_url }}">{{ match.case.title }}</a> <span class="badge text-bg-secondary">{{ match.case.status }}</span></p>
+    <a class="btn btn-outline-primary" href="{% url 'oblivio:case-edit' match.case.pk %}">Edit case</a>
+  {% else %}
+    <p class="text-secondary">This match is not assigned to a case.</p>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-primary" href="{% url 'oblivio:case-create' %}?match={{ match.pk }}">New case with this match</a>
+      <a class="btn btn-outline-secondary" href="{% url 'oblivio:case-list' %}">Manage cases</a>
     </div>
-  </section>
+  {% endif %}
+</section>
+<section class="card p-3">
+  <h2 class="h5 mb-3">Notes</h2>
+  <div class="text-break">{{ match.notes|linebreaksbr|default:"No notes." }}</div>
+</section>
 {% endblock %}

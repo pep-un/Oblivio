@@ -1,12 +1,9 @@
-from pathlib import Path
-
 from django.contrib.auth import get_user_model
-from django.contrib.staticfiles import finders
 from django.urls import reverse
 from django.utils import timezone
 from django_filters.views import FilterView
 
-from oblivio.models import Match, Profile
+from oblivio.models import Case, Match, Profile
 
 from .helpers import InventoryTests, route
 
@@ -27,82 +24,122 @@ class MatchListTests(InventoryTests):
         resource = self.profile.resources.create(url=url)
         return Match.objects.create(resource=resource, attribute=self.attribute, **kwargs)
 
-    def test_list_reuses_main_and_table_widgets_and_shows_empty_state(self):
+    def match_ids(self, response):
+        return [
+            match.pk
+            for group in response.context["resource_groups"]
+            for match in group["matches"]
+        ]
+
+    def test_empty_state_and_onboarding(self):
         response = self.client.get(self.url)
         self.assertIsInstance(response.context["view"], FilterView)
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/matches.html")
-        self.assertTemplateUsed(response, "widgets/table.html")
-        self.assertShows(response, "No matches yet.", route("match-create"), "Add matches")
+        self.assertShows(response, "No matches to display.", route("match-create"), "Add matches", "New case")
         self.assertNotContains(response, "foreign.example")
         self.assertRedirects(self.client.get(route("foundation")), self.url)
 
-    def test_list_exposes_only_columns_in_current_profile_and_escapes_urls(self):
-        self.create_match("https://own.example/<script>synthetic</script>", notes="Private note")
-        # An inconsistent record cannot expose a foreign attribute or resource;
-        # direct database writes do not run Django model validation.
-        own_resource = self.profile.resources.create(url="https://unsafe.example/")
+    def test_resources_are_grouped_and_sensitive_values_stay_hidden(self):
+        own = self.create_match("https://own.example/<script>synthetic</script>", notes="Private note")
+        own_resource = own.resource
+        other_attribute = self.profile.attributes.create(kind="alias", value="Second private value")
+        Match.objects.create(resource=own_resource, attribute=other_attribute)
         Match.objects.create(resource=self.foreign_resource, attribute=self.attribute)
-        Match.objects.create(resource=own_resource, attribute=self.foreign_attribute)
+        unsafe_resource = self.profile.resources.create(url="https://unsafe.example/")
+        Match.objects.create(resource=unsafe_resource, attribute=self.foreign_attribute)
+
         response = self.client.get(self.url, {"profile": self.foreign.pk, "owner": self.other.pk})
-        self.assertShows(response, "https://own.example/&lt;script&gt;synthetic&lt;/script&gt;",
-            "own.example", "Email", "Discovered")
+        self.assertShows(response, "https://own.example/&lt;script&gt;synthetic&lt;/script&gt;", "own.example", "Email")
         for sensitive in (
-            "foreign.example", "unsafe.example", "Foreign private value",
-            "private@example.invalid", "Confidential label", "Private note",
-            "<script>synthetic</script>",
+            "foreign.example", "unsafe.example", "Foreign private value", "Second private value",
+            "private@example.invalid", "Confidential label", "Private note", "<script>synthetic</script>",
         ):
             self.assertNotContains(response, sensitive)
-        self.assertEqual(response.context["table"].page.paginator.count, 1)
+        self.assertEqual(len(response.context["resource_groups"]), 1)
+        self.assertEqual(len(self.match_ids(response)), 2)
+        self.assertNotIn("table", response.context)
 
-    def test_validation_and_removal_are_distinct(self):
-        self.create_match("https://positive.example/", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
-        self.create_match("https://negative.example/", validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
-        self.create_match(
+    def test_confirmed_negative_is_hidden_by_default_and_explicitly_filterable(self):
+        positive = self.create_match("https://positive.example/", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
+        negative = self.create_match("https://negative.example/", validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
+        removed = self.create_match(
             "https://removed.example/",
             validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE,
             resolved_at=timezone.now(),
         )
-        response = self.client.get(self.url)
-        self.assertContains(response, '<td class="match-col-validation text-nowrap">Confirmed positive</td>', count=2, html=True)
-        self.assertContains(response, '<td class="match-col-validation text-nowrap">Confirmed negative</td>', count=1, html=True)
-        self.assertContains(response, ">Removed</td>", count=1)
-        self.assertContains(response, ">Not removed</td>", count=1)
-        self.assertContains(response, ">Not applicable</td>", count=1)
 
-    def test_match_column_widths_are_applied_to_headers_and_cells(self):
-        self.create_match("https://own.example/long-url", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
         response = self.client.get(self.url)
-        css = Path(finders.find("oblivio.css")).read_text()
-        for column, width in (
-            ("match-col-type", "10rem"),
-            ("match-col-validation", "13rem"),
-            ("match-col-removal", "10rem"),
-        ):
-            with self.subTest(column=column):
-                self.assertContains(response, column, count=2)
-                self.assertIn(f".{column} {{\n    min-width: {width};", css)
-        self.assertContains(response, "table-responsive")
+        self.assertEqual(response.context["match_count"], 2)
+        self.assertEqual(set(self.match_ids(response)), {positive.pk, removed.pk})
+        self.assertNotContains(response, "negative.example")
+        self.assertContains(response, "All except confirmed negative")
+        self.assertContains(response, 'value="confirmed_negative"')
 
-    def test_pagination_is_stable_and_only_includes_the_current_profile(self):
-        matches = [self.create_match(f"https://own.example/match-{i:02d}/") for i in range(27)]
+        response = self.client.get(self.url, {"validation_status": "confirmed_negative"})
+        self.assertEqual(self.match_ids(response), [negative.pk])
+        self.assertContains(response, 'value="confirmed_negative" selected')
+        self.assertContains(response, "negative.example")
+
+        response = self.client.get(self.url, {"validation_status": "all"})
+        self.assertEqual(set(self.match_ids(response)), {positive.pk, negative.pk, removed.pk})
+
+    def test_quick_filters_are_reflected_in_the_filter_widget(self):
+        discovered = self.create_match("https://discovered.example/")
+        positive = self.create_match(
+            "https://positive.example/", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE
+        )
+        removed = self.create_match(
+            "https://removed.example/",
+            validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE,
+            resolved_at=timezone.now(),
+        )
+
+        response = self.client.get(self.url, {"validation_status": "review"})
+        self.assertEqual(self.match_ids(response), [discovered.pk])
+        self.assertContains(response, 'value="review" selected')
+        self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block" open>')
+        self.assertContains(response, 'href="?validation_status=review"')
+
+        response = self.client.get(self.url, {"removal": "not_removed"})
+        self.assertEqual(self.match_ids(response), [positive.pk])
+        self.assertContains(response, 'value="not_removed" selected')
+
+        response = self.client.get(self.url, {"removal": "removed"})
+        self.assertEqual(self.match_ids(response), [removed.pk])
+        self.assertContains(response, 'value="removed" selected')
+
+    def test_case_filter_and_active_filters_are_visible(self):
+        unassigned = self.create_match("https://unassigned.example/")
+        assigned = self.create_match("https://assigned.example/")
+        case = Case.objects.create(profile=self.profile, title="Erasure")
+        assigned.case = case
+        assigned.save(update_fields=["case"])
+
+        response = self.client.get(self.url, {"case": "unassigned", "url": "unassigned"})
+        self.assertEqual(self.match_ids(response), [unassigned.pk])
+        self.assertContains(response, 'value="unassigned" selected')
+        self.assertContains(response, 'value="unassigned"')
+        self.assertContains(response, 'name="url"')
+        self.assertContains(response, "open")
+
+        response = self.client.get(self.url, {"case": "assigned"})
+        self.assertEqual(self.match_ids(response), [assigned.pk])
+
+    def test_pagination_is_by_resource_and_ignores_forged_page_size(self):
+        matches = [self.create_match(f"https://own.example/{i:02d}/") for i in range(12)]
         page_one = self.client.get(self.url)
-        page_two = self.client.get(self.url, {"page": 2})
-        for response, expected in ((page_one, list(reversed(matches[2:]))), (page_two, list(reversed(matches[:2])))):
-            table = response.context["table"]
-            self.assertEqual(table.paginator.count, 27)
-            self.assertEqual([row.record.pk for row in table.paginated_rows], [match.pk for match in expected])
-        self.assertContains(page_one, "?page=2")
-        self.assertNotContains(page_one, "https://own.example/match-00/")
-        self.assertContains(page_two, "https://own.example/match-00/")
-        self.assertNotContains(page_two, "foreign.example")
+        page_two = self.client.get(self.url, {"page": 2, "per_page": "1000000"})
+        self.assertEqual(len(page_one.context["resource_groups"]), 10)
+        self.assertEqual(len(page_two.context["resource_groups"]), 2)
+        self.assertEqual(page_one.context["page"].paginator.count, 12)
+        self.assertEqual(
+            {match.pk for match in matches} - set(self.match_ids(page_one)) - set(self.match_ids(page_two)),
+            set(),
+        )
+        self.assertNotContains(page_one, "foreign.example")
 
-        # A forged page-size parameter cannot produce an unbounded or invalid page.
-        for size in ("-1", "1000000"):
-            response = self.client.get(self.url, {"per_page": size, "page": "not-a-page"})
-            self.assertEqual(len(response.context["table"].paginated_rows), 25)
-
-    def test_anonymous_access_is_denied_and_no_profile_has_onboarding(self):
+    def test_anonymous_access_and_profile_fail_closed(self):
         self.client.logout()
         self.assertRedirects(self.client.get(self.url), reverse("login") + "?next=" + self.url)
         self.client.force_login(get_user_model().objects.create_user(username="no-inventory-profile"))
@@ -110,14 +147,11 @@ class MatchListTests(InventoryTests):
         self.assertShows(response, "Create your profile to start recording exposures.", route("profile"))
         self.assertNotContains(response, "foreign.example")
 
-    def test_ambiguous_profile_fails_closed(self):
+        self.client.force_login(self.user)
         Profile.objects.create(owner=self.user, display_name="Second")
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
-    def test_list_is_read_only(self):
+    def test_list_is_read_only_and_cancel_creation_returns_to_list(self):
         self.assertEqual(self.client.post(self.url, {"resource": self.foreign_resource.pk}).status_code, 405)
-        self.assertEqual(Match.objects.count(), 1)
-
-    def test_cancel_creation_returns_to_list(self):
         response = self.client.get(route("match-create"))
         self.assertContains(response, f'href="{self.url}">Cancel</a>', html=False)

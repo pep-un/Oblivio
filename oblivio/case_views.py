@@ -76,7 +76,16 @@ class CaseEdit(CaseOperation):
         return "Edit case" if self.case.pk else "Create case"
 
     def get_form_kwargs(self):
-        return super().get_form_kwargs() | dict(instance=self.case, page=self.request.GET.get("page"))
+        return super().get_form_kwargs() | dict(
+            instance=self.case,
+            page=self.request.GET.get("page") or self.request.POST.get("page"),
+            initial_match=self.request.GET.get("match") or self.request.POST.get("match"),
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["form_action"] = self.request.get_full_path()
+        return context
 
     def perform(self, form):
         self.case.edit(visible=form.visible, **form.cleaned_data)

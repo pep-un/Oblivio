@@ -1,0 +1,17 @@
+{% extends "main.html" %}
+{% load django_bootstrap5 %}
+{% block title %}Resource details{% endblock %}
+{% block content %}
+{% include "widgets/resource_header.html" with resource=resource resource_matches=resource_matches editing=False %}
+<section class="card p-3">
+  <h2 class="h5 mb-3">Matches</h2>
+  <div class="list-group list-group-flush">
+    {% for match in resource_matches %}
+      {% include "widgets/match_summary.html" with match=match detail_origin=detail_origin %}
+    {% empty %}
+      <p class="text-secondary">No matches on this resource.</p>
+    {% endfor %}
+  </div>
+  {% if page.has_other_pages %}{% bootstrap_pagination page %}{% endif %}
+</section>
+{% endblock %}

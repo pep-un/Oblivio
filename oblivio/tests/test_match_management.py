@@ -46,7 +46,11 @@ class MatchManagementTests(InventoryTests):
     def filtered_ids(self, **filters):
         response = self.client.get(self.list_url, filters)
         self.assertEqual(response.status_code, 200)
-        return {row.record.pk for row in response.context["table"].paginated_rows}, response
+        return {
+            match.pk
+            for group in response.context["resource_groups"]
+            for match in group["matches"]
+        }, response
 
     def test_filter_combinations_count_clear_and_no_private_query_fields(self):
         ids, response = self.filtered_ids(kind="email", validation_status="confirmed_positive")
@@ -61,7 +65,7 @@ class MatchManagementTests(InventoryTests):
         self.assertEqual(ids, {self.removed.pk})
         self.assertContains(response, "3<span class=\"visually-hidden\"> active filters")
         ids, _ = self.filtered_ids()
-        self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk, self.removed.pk})
+        self.assertEqual(ids, {self.positive.pk, self.discovered.pk, self.removed.pk})
 
     def test_plain_text_url_and_site_filters_combine_and_count(self):
         url_match = self.at_url("https://News.Example/path/OWN.example?search=ALPHA")
@@ -69,14 +73,14 @@ class MatchManagementTests(InventoryTests):
         self.assertEqual(ids, {url_match.pk})
         self.assertShows(response, 'name="url"', 'name="site"',
             '1<span class="visually-hidden"> active filter')
-        own = {self.positive.pk, self.negative.pk, self.discovered.pk}
+        own = {self.positive.pk, self.discovered.pk}
         self.assertEqual(self.filtered_ids(url="OWN.EXAMPLE")[0], own | {url_match.pk})
         self.assertEqual(self.filtered_ids(site="OWN.EXAMPLE")[0], own)
         ids, response = self.filtered_ids(url="alpha", site="NEWS", kind="email")
         self.assertEqual(ids, {url_match.pk})
         self.assertContains(response, '3<span class="visually-hidden"> active filters')
         ids, response = self.filtered_ids(url="  ", site="  ")
-        self.assertEqual(len(ids), 5)
+        self.assertEqual(len(ids), 4)
         self.assertNotContains(response, 'active filter')
         for field in ("site", "url"):
             self.assertFalse(self.filtered_ids(**{field: "FOREIGN"})[0])
@@ -88,7 +92,7 @@ class MatchManagementTests(InventoryTests):
             ("NEWS.EX", {special.pk}), ("8443", set()), ("path", set()),
             ("news.example:8443", set()), ("news.example/path", set()),
             ("news.*", set()), ("2001:db8", {ipv6.pk}), ("9090", set()),
-            ("2001:db8::1", {ipv6.pk}), ("own.example", {self.positive.pk, self.negative.pk, self.discovered.pk}),
+            ("2001:db8::1", {ipv6.pk}), ("own.example", {self.positive.pk, self.discovered.pk}),
         ):
             with self.subTest(query=query):
                 ids, _ = self.filtered_ids(site=query)
@@ -103,7 +107,7 @@ class MatchManagementTests(InventoryTests):
             ("not_applicable", {self.negative.pk, self.discovered.pk}),
         ):
             with self.subTest(state=state):
-                ids, _ = self.filtered_ids(removal=state)
+                ids, _ = self.filtered_ids(removal=state, validation_status="all")
                 self.assertEqual(ids, expected)
         ids, response = self.filtered_ids(validation_status="confirmed_negative", removal="removed")
         self.assertFalse(ids)
@@ -125,23 +129,30 @@ class MatchManagementTests(InventoryTests):
         ])
         criteria = {"kind": "email", "url": "own.example", "site": "OWN"}
         response = self.client.get(self.list_url, criteria)
-        self.assertEqual(response.context["table"].paginator.count, 29)
+        self.assertEqual(response.context["match_count"], 29)
+        self.assertEqual(len(response.context["resource_groups"]), 10)
         for name, value in criteria.items():
             self.assertContains(response, f"{name}={value}")
-        next_page = self.client.get(self.list_url, {**criteria, "page": 2})
-        self.assertEqual(len(next_page.context["table"].paginated_rows), 4)
-        self.assertNotContains(next_page, "foreign.example")
+        ids = set()
+        for page in (1, 2, 3):
+            page_response = self.client.get(self.list_url, {**criteria, "page": page})
+            ids.update(
+                match.pk
+                for group in page_response.context["resource_groups"]
+                for match in group["matches"]
+            )
+        self.assertEqual(len(ids), 29)
+        self.assertNotContains(response, "foreign.example")
 
     def test_removal_is_always_visible_and_only_enabled_when_applicable(self):
-        response = self.client.get(self.list_url)
+        response = self.client.get(self.list_url, {"validation_status": "all"})
         for match in (self.positive, self.removed):
             self.assertContains(response, self.action_url(match, "resolution"))
         for match in (self.negative, self.discovered, self.foreign_match):
             self.assertNotContains(response, self.action_url(match, "resolution"))
-        self.assertContains(response, 'title="Mark removed"', count=4)
-        self.assertContains(response, 'disabled aria-label="Mark removed"', count=3)
-        self.assertContains(response, 'title="Reopen"', count=1)
-        self.assertContains(response, self.action_url(self.negative, "delete"))
+        self.assertContains(response, "Mark removed", count=1)
+        self.assertContains(response, "Reopen", count=1)
+        self.assertContains(self.client.get(self.action_url(self.negative, "detail")), "Delete match")
         detail = self.client.get(self.action_url(self.positive, "detail"))
         self.assertShows(detail, "Mark removed", "Delete match")
         for match in (self.negative, self.discovered, self.removed):
@@ -191,8 +202,14 @@ class MatchManagementTests(InventoryTests):
                 self.assertNotContains(client.get(f"{self.list_url}?{criteria}"), action)
         page = client.get(self.list_url)
         self.assertNotContains(page, 'aria-label="Confirm discovered match"')
-        self.assertContains(page, 'title="Mark removed"', count=5)
-        self.assertContains(page, 'disabled aria-label="Mark removed"', count=3)
+        self.assertContains(page, self.action_url(self.positive, "resolution"))
+        self.assertContains(page, self.action_url(self.discovered, "resolution"))
+        self.assertContains(page, self.action_url(self.removed, "resolution"))
+        visible_ids = {
+            match.pk for group in page.context["resource_groups"] for match in group["matches"]
+        }
+        self.assertNotIn(self.negative.pk, visible_ids)
+        self.assertNotIn(second.pk, visible_ids)
 
     def test_quick_validation_rejects_stale_invalid_and_already_confirmed_requests(self):
         url = self.action_url(self.discovered, "validation")

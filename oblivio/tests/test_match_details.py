@@ -17,8 +17,6 @@ class MatchDetailsTests(InventoryTests):
         )
         cls.resource = cls.profile.resources.create(url="https://own.example/<script>test</script>")
         cls.match = reviewed(cls.resource, cls.attribute, removed=True, notes="<b>Original note</b>\nNext line")
-        # Database writes outside model validation can create inconsistent
-        # records. Both directions must be excluded from all business views.
         cls.cross_resource_match = Match.objects.create(resource=cls.foreign_resource, attribute=cls.attribute)
         cls.cross_attribute_resource = cls.profile.resources.create(url="https://inconsistent.example/")
         cls.cross_attribute_match = Match.objects.create(
@@ -28,23 +26,15 @@ class MatchDetailsTests(InventoryTests):
     def setUp(self):
         super().setUp()
         self.detail_url = route("match-detail", self.match.pk)
-        self.edit_url = route("resource-edit", self.resource.pk)
+        self.edit_url = route("match-edit", self.match.pk)
 
-    def test_list_renders_accessible_grouped_actions_without_personal_values(self):
+    def test_inventory_uses_match_cards_without_personal_values(self):
         response = self.client.get(route("match-list"))
-        self.assertTemplateUsed(response, "widgets/table.html")
-        self.assertContains(response, 'class="btn-group btn-group-sm"', count=1)
-        self.assertContains(response, f'''
-            <a class="btn btn-outline-secondary" href="{self.detail_url}" aria-label="View match details" title="Details">
-              <span class="bi bi-eye" aria-hidden="true"></span>
-            </a>
-        ''', html=True)
-        self.assertContains(response, f'''
-            <a class="btn btn-outline-secondary" href="{self.edit_url}" aria-label="Edit matches at this URL" title="Edit">
-              <span class="bi bi-pencil" aria-hidden="true"></span>
-            </a>
-        ''', html=True)
-        self.assertHides(response, "personal@example.invalid", "Original note",
+        self.assertTemplateUsed(response, "widgets/match_summary.html")
+        self.assertContains(response, f'href="{self.detail_url}"')
+        self.assertContains(response, f'href="{self.edit_url}"')
+        self.assertNotContains(response, 'aria-label="Edit matches at this URL"')
+        self.assertHides(response, "personal@example.invalid", "Original note", "Work",
             route("match-detail", self.foreign_match.pk))
 
     def test_detail_renders_scoped_fields_and_escapes_values(self):
@@ -54,34 +44,71 @@ class MatchDetailsTests(InventoryTests):
         self.assertTemplateUsed(response, "pages/match_detail.html")
         self.assertShows(response, "https://own.example/&lt;script&gt;test&lt;/script&gt;", "Email",
                          "personal@example.invalid", "Work", "Confirmed positive", "Removed",
-                         "&lt;b&gt;Original note&lt;/b&gt;", "Next line", self.edit_url, route("match-list"))
+                         "&lt;b&gt;Original note&lt;/b&gt;", "Next line", self.edit_url,
+                         f"?match={self.match.pk}", route("match-list"))
         self.assertHides(response, "<script>test</script>", "<b>Original note</b>", "Foreign note",
-            self.foreign_attribute.value)
+            self.foreign_attribute.value, route("resource-edit", self.resource.pk))
         self.assertEqual(self.client.post(self.detail_url, {"notes": "Changed"}).status_code, 405)
         self.match.refresh_from_db()
         self.assertEqual(self.match.notes, "<b>Original note</b>\nNext line")
 
-    def test_resource_and_match_routes_share_rows_and_scope_the_selection(self):
+    def test_resource_and_match_details_have_distinct_scopes(self):
         sibling = Match.objects.create(
-            resource=self.resource, attribute=self.profile.attributes.create(kind="alias", value="Sibling"))
+            resource=self.resource, attribute=self.profile.attributes.create(kind="alias", value="Sibling")
+        )
         resource_url = route("resource-detail", self.resource.pk)
         response = self.client.get(resource_url)
-        self.assertShows(response, "Sibling", 'name="detail" value="resource"')
-        self.assertNotContains(response, 'aria-current="location"')
+        self.assertTemplateUsed(response, "pages/resource_detail.html")
+        self.assertShows(response, "Alias", 'name="detail" value="resource"')
+        self.assertNotContains(response, "Sibling")
+
         selected = self.client.get(route("match-detail", sibling.pk))
-        self.assertContains(selected, 'aria-current="location"', count=1)
-        self.assertContains(selected, f'id="match-{sibling.pk}" class="table-active"')
-        self.assertContains(selected, "personal@example.invalid")
-        for page in (response, selected):
-            self.assertContains(page, 'name="revision"', count=1)
+        self.assertContains(selected, "Sibling")
+        self.assertContains(selected, f'name="detail" value="{sibling.pk}"')
+        self.assertNotContains(selected, "personal@example.invalid")
+
         result = self.client.post(route("match-validation", sibling.pk) + "?page=2", {
             "detail": "resource", "revision": sibling.revision, "validation_status": "confirmed_positive",
         })
         self.assertRedirects(result, resource_url + "?page=2")
+        result = self.client.post(route("match-validation", sibling.pk), {
+            "detail": str(sibling.pk), "revision": sibling.revision, "validation_status": "confirmed_positive",
+        })
+        self.assertRedirects(result, route("match-detail", sibling.pk))
         self.assertEqual(self.client.get(route("resource-detail", self.foreign_resource.pk)).status_code, 404)
 
-    def test_previous_match_edit_url_redirects_to_shared_resource_editor(self):
-        self.assertRedirects(self.client.get(route("match-edit", self.match.pk)), self.edit_url)
+    def test_match_edit_is_dedicated_and_updates_validation_and_notes(self):
+        response = self.client.get(self.edit_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "pages/match_edit.html")
+        self.assertContains(response, 'name="validation_status"')
+        self.assertContains(response, 'name="notes"')
+        self.assertNotContains(response, 'name="url"')
+
+        revision = response.context["form"].initial["revision"]
+        response = self.client.post(self.edit_url, {
+            "revision": revision,
+            "validation_status": Match.ValidationStatus.DISCOVERED,
+            "notes": "Reconsidered",
+        })
+        self.assertRedirects(response, self.detail_url)
+        self.match.refresh_from_db()
+        self.assertEqual(self.match.validation_status, Match.ValidationStatus.DISCOVERED)
+        self.assertIsNone(self.match.resolved_at)
+        self.assertEqual(self.match.notes, "Reconsidered")
+
+    def test_match_edit_rejects_stale_revision_without_changes(self):
+        response = self.client.get(self.edit_url)
+        revision = response.context["form"].initial["revision"]
+        Match.objects.filter(pk=self.match.pk).update(notes="Concurrent note")
+        response = self.client.post(self.edit_url, {
+            "revision": revision,
+            "validation_status": self.match.validation_status,
+            "notes": "Stale note",
+        })
+        self.assertContains(response, "Reload the page")
+        self.match.refresh_from_db()
+        self.assertEqual(self.match.notes, "Concurrent note")
 
     def test_foreign_unknown_and_inconsistent_matches_are_not_accessible(self):
         for pk in (self.foreign_match.pk, self.cross_resource_match.pk,

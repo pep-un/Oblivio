@@ -25,13 +25,41 @@ class MatchFilter(InventoryFilter):
     site = CharFilter(label="Site", method="filter_site", max_length=255)
     kind = ChoiceFilter(field_name="attribute__kind", label="Type", choices=ProfileAttribute.Kind.choices,
                         empty_label="All types")
-    validation_status = ChoiceFilter(label="Validation", choices=Match.ValidationStatus.choices,
-                                     empty_label="All validations")
+    validation_status = ChoiceFilter(
+        label="Validation",
+        choices=[("review", "To review"), ("all", "All validations"), *Match.ValidationStatus.choices],
+        empty_label="All except confirmed negative",
+        method="filter_validation_status",
+    )
     removal = ChoiceFilter(
         label="Removal", method="filter_removal", empty_label="All removal states",
         choices=(("removed", "Removed"), ("not_removed", "Not removed"),
                  ("not_applicable", "Not applicable")),
     )
+    case = ChoiceFilter(
+        label="Case", method="filter_case", empty_label="All cases",
+        choices=(("unassigned", "No case"), ("assigned", "Assigned to a case")),
+    )
+
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        if not self.form.cleaned_data.get("validation_status"):
+            queryset = queryset.exclude(validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
+        return queryset
+
+    def filter_validation_status(self, queryset, name, value):
+        if value == "review":
+            return queryset.filter(validation_status=Match.ValidationStatus.DISCOVERED)
+        if value == "all":
+            return queryset
+        return queryset.filter(validation_status=value)
+
+    def filter_case(self, queryset, name, value):
+        if value == "unassigned":
+            return queryset.filter(case__isnull=True)
+        if value == "assigned":
+            return queryset.filter(case__isnull=False)
+        return queryset
 
     def filter_site(self, queryset, name, value):
         # Canonical URLs have no credentials. Stop before a port or the end of an IPv6 literal.

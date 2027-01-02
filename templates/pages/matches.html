@@ -1,16 +1,55 @@
 {% extends "main.html" %}
+{% load django_bootstrap5 %}
 {% block title %}Matches{% endblock %}
 {% block content %}
-{% load django_tables2 %}
-
-<h1 class="h3 mb-3">Matches</h1>
+<h1 class="h3 mb-3">Matches <span class="badge text-bg-secondary">{{ match_count }}</span></h1>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   {% url 'oblivio:match-list' as filter_url %}
-  {% include "widgets/filters.html" with filter=filter filter_url=filter_url filter_label="Filter matches" only %}
-  <a class="btn btn-outline-primary oblivio-action ms-auto" href="{% url 'oblivio:match-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add matches</a>
+  {% include "widgets/filters.html" with filter=filter filter_url=filter_url filter_label="Filter matches" filter_open=filter.form.changed_data only %}
+  <div class="d-flex flex-wrap gap-2 ms-auto">
+    <a class="btn btn-outline-primary" href="{% url 'oblivio:case-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> New case</a>
+    <a class="btn btn-outline-primary" href="{% url 'oblivio:match-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add matches</a>
+  </div>
 </div>
+<nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Quick filters">
+  <a class="btn btn-sm btn-outline-primary" href="{% querystring validation_status='review' removal=None page=None %}">To review</a>
+  <a class="btn btn-sm btn-outline-primary" href="{% querystring removal='not_removed' validation_status=None page=None %}">To erase</a>
+  <a class="btn btn-sm btn-outline-primary" href="{% querystring removal='removed' validation_status=None page=None %}">Removed</a>
+  <a class="btn btn-sm btn-outline-primary" href="{% querystring case='unassigned' page=None %}">No case</a>
+  <a class="btn btn-sm btn-outline-secondary" href="{% querystring validation_status='confirmed_negative' removal=None page=None %}">Confirmed negative</a>
+</nav>
+<p class="small text-secondary">Confirmed negative matches are hidden by default. Use Filters to show them.</p>
 {% if not view.profile %}
   <div class="alert alert-info">Create your profile to start recording exposures. <a class="alert-link" href="{% url 'oblivio:profile' %}">Create profile</a></div>
 {% endif %}
-{% render_table table %}
+{% for group in resource_groups %}
+  <details class="card mb-3"{% if forloop.first %} open{% endif %}>
+    <summary class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span><strong>{{ group.resource.hostname }}</strong> <span class="text-secondary">{{ group.matches|length }} match{{ group.matches|length|pluralize:"es" }}</span></span>
+      <span class="d-flex flex-wrap gap-2">
+        {% if group.review_count %}<span class="badge text-bg-warning">{{ group.review_count }} to review</span>{% endif %}
+        {% if group.positive_count %}<span class="badge text-bg-primary">{{ group.positive_count }} to erase</span>{% endif %}
+        {% if group.removed_count %}<span class="badge text-bg-success">{{ group.removed_count }} removed</span>{% endif %}
+        {% if group.negative_count %}<span class="badge text-bg-secondary">{{ group.negative_count }} negative</span>{% endif %}
+      </span>
+    </summary>
+    <div class="card-body">
+      <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+        <a class="text-break" href="{{ group.resource.url }}" target="_blank" rel="noopener noreferrer">{{ group.resource.url }}</a>
+        <a href="{% url 'oblivio:resource-detail' group.resource.pk %}">Resource details</a>
+        <a href="{% url 'oblivio:resource-edit' group.resource.pk %}">Edit resource</a>
+      </div>
+      <div class="list-group list-group-flush">
+        {% for match in group.matches %}
+          {% include "widgets/match_summary.html" with match=match %}
+        {% endfor %}
+      </div>
+    </div>
+  </details>
+{% empty %}
+  <div class="alert alert-info">
+    {% if filter.form.changed_data %}No matches match these filters.{% else %}No matches to display.{% endif %}
+  </div>
+{% endfor %}
+{% if page.has_other_pages %}{% bootstrap_pagination page %}{% endif %}
 {% endblock %}
