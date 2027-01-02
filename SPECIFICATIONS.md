@@ -67,7 +67,7 @@ Erasure is the only purpose of a Case. Access requests, rectification, objection
 
 - Provide built-in plain-text erasure request and reminder templates with a formal legal tone, populated dynamically with the current profile and selected confirmed positive matches, without including the internal Case title. Eligible matches are preselected by default. Templates are available in English, French, German, Spanish and Italian, with a language selector defaulting to English. Preview the subject and body for manual copying. The reminder can use the date of the original request or an editable placeholder.
 - Limit choices to confirmed positive matches within the case. No eligible selection means no generated request. Include relevant URLs and data types; do not include sensitive attribute values by default. Allow the user to adapt the generated text and supply a recipient manually.
-- No email sending, reminder scheduling, message storage or implicit event stating that a draft was sent.
+- No email sending, reminder scheduling or message storage. Draft generation creates no event; an explicit Mark as sent action records the corresponding request_sent or reminder_sent Event in the case timeline.
 
 ## 0.3 — Monitoring and enriched correspondence
 

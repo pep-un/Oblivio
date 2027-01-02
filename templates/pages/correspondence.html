@@ -5,9 +5,9 @@
 {% block content %}
 {% load django_bootstrap5 %}
 <h1 class="h3 mb-3">Correspondence</h1>
-<p class="text-break text-secondary">Case “{{ case.title }}”. Generate a plain-text draft to copy into your own mail client. Nothing is sent, stored or added to the timeline.</p>
+<p class="text-break text-secondary">Case “{{ case.title }}”. Generate a plain-text draft to copy into your own mail client. Draft generation does not send or store anything.</p>
 {% if subject %}
-  <div class="alert alert-info" role="status">Draft preview. Adapt the text and the recipient yourself; no message is sent and no event is recorded.</div>
+  <div class="alert alert-info" role="status">Draft preview. No message has been sent or recorded.</div>
   <div class="mb-3">
     <label class="form-label fw-semibold" for="draft-subject">Subject</label>
     <textarea class="form-control text-break" id="draft-subject" rows="1" readonly>{{ subject }}</textarea>
@@ -16,6 +16,11 @@
     <label class="form-label fw-semibold" for="draft-body">Body</label>
     <textarea class="form-control text-break" id="draft-body" rows="16" readonly>{{ body }}</textarea>
   </div>
+  <form method="post" action="{% url 'oblivio:case-event' case.pk %}" class="mb-4">
+    {% csrf_token %}
+    <input type="hidden" name="event_type" value="{{ sent_event_type }}">
+    <button class="btn btn-primary text-nowrap" type="submit"><span class="bi bi-send" aria-hidden="true"></span> Mark as sent</button>
+  </form>
 {% elif not has_eligible %}
   <div class="alert alert-warning" role="status">This case has no confirmed positive match. Attach matches and confirm them positive before generating a draft.</div>
 {% endif %}

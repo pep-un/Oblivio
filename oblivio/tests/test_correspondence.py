@@ -36,6 +36,7 @@ class CorrespondenceTests(TestCase):
         self.case.matches.add(second_positive)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Mark as sent")
         form = response.context["form"]
         self.assertEqual(form.fields["language"].initial, "en")
         self.assertEqual(
@@ -62,8 +63,24 @@ class CorrespondenceTests(TestCase):
         self.assertIn("we hereby request", body)
         self.assertNotIn("sensitive-value-1", body)
         self.assertContains(response, "Draft preview")
+        self.assertContains(response, "Mark as sent")
+        self.assertContains(response, 'name="event_type" value="request_sent"')
         self.assertEqual(Event.objects.count(), 0)
         self.assertEqual(len(mail.outbox), 0)
+
+    def test_mark_draft_as_sent_adds_timeline_event(self):
+        for kind, event_type in (("request", Event.Type.REQUEST), ("reminder", Event.Type.REMINDER)):
+            with self.subTest(kind=kind):
+                response = self.preview(kind=kind)
+                self.assertContains(response, "Mark as sent")
+                self.assertContains(response, f'name="event_type" value="{event_type.value}"')
+                response = self.client.post(f"/cases/{self.case.pk}/events/", {"event_type": event_type.value})
+                self.assertRedirects(response, self.case.get_absolute_url())
+                event = self.case.events.get()
+                self.assertEqual(event.event_type, event_type)
+                self.assertEqual(event.source, Event.Source.MANUAL)
+                self.assertEqual(len(mail.outbox), 0)
+                self.case.events.all().delete()
 
     def test_language_templates_render(self):
         markers = {

@@ -458,16 +458,20 @@ class CaseCorrespondence(CaseScope, FormPageMixin, FormView):
         return kwargs
 
     def form_valid(self, form):
+        kind = form.cleaned_data["kind"]
         try:
             subject, body = render_draft(
                 self.case, form.cleaned_data["matches"],
-                kind=form.cleaned_data["kind"], request_date=form.cleaned_data["request_date"],
+                kind=kind, request_date=form.cleaned_data["request_date"],
                 language=form.cleaned_data["language"] or "en",
             )
         except ValidationError as error:
             form.add_error(None, error)
             return self.form_invalid(form)
-        return self.render_to_response(self.get_context_data(form=form, subject=subject, body=body))
+        sent_event_type = Event.Type.REQUEST.value if kind == "request" else Event.Type.REMINDER.value
+        return self.render_to_response(self.get_context_data(
+            form=form, subject=subject, body=body, sent_event_type=sent_event_type,
+        ))
 
 
 class CaseResolution(CaseDetail):
