@@ -3,7 +3,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Case, Func, Prefetch, Value, When
+from django.db.models import Case as CaseExpression
+from django.db.models import Func, Prefetch, Value, When
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -13,12 +14,15 @@ from django.views.generic import (
     DetailView,
     FormView,
     RedirectView,
+    TemplateView,
     UpdateView,
 )
 from django_filters.views import FilterView
 
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
+    CaseActionForm,
+    CaseForm,
     MatchCreateForm,
     MatchEditForm,
     MatchQuickValidationForm,
@@ -27,8 +31,8 @@ from .forms import (
     ProfileAttributeForm,
     ResourceEditForm,
 )
-from .models import Match, Profile, ProfileAttribute
-from .tables import ProfileAttributeTable
+from .models import Case, Match, Profile, ProfileAttribute
+from .tables import CaseTable, ProfileAttributeTable
 
 
 class FormPageMixin:
@@ -77,7 +81,7 @@ class ProfileView(ProfileFormMixin, UpdateView):
         if self.require_profile or not self.profile:
             return super().get(request, **kwargs)
         filters = ProfileAttributeFilter(request.GET or None, queryset=self.profile.attributes.all())
-        kind = Case(*(When(kind=k, then=Value(label)) for k, label in ProfileAttribute.Kind.choices))
+        kind = CaseExpression(*(When(kind=k, then=Value(label)) for k, label in ProfileAttribute.Kind.choices))
         attributes = filters.qs.order_by(kind, "-active", Func("value", function="oblivio_casefold"), "pk")
         table = ProfileAttributeTable([] if filters.errors else attributes)
         table.paginator = Paginator(table.rows, 50)
@@ -321,3 +325,143 @@ class MatchCreateView(MatchWriteMixin, ProfileAccessMixin, FormView):
             pk = get_object_or_404(self.profile.resources, url=form.instance.url).pk
             self.success_url = reverse("oblivio:match-continue", args=[pk], query={"page": form.page.next_page_number()})
         return f"Matches created: {created}. Already existing: {existing}."
+
+
+class CaseList(ProfileAccessMixin, TemplateView):
+    require_profile = False
+    template_name = "pages/cases.html"
+
+    def get_context_data(self, **kwargs):
+        rows = self.profile.cases.order_by("-updated_at", "-pk") if self.profile else Case.objects.none()
+        table = CaseTable(rows)
+        table.paginator = Paginator(table.rows, 25)
+        table.page = table.paginator.get_page(self.request.GET.get("page"))
+        return super().get_context_data(table=table, **kwargs)
+
+
+class CaseScope(ProfileAccessMixin):
+    @cached_property
+    def case(self):
+        if "pk" in self.kwargs:
+            return get_object_or_404(self.profile.cases, pk=self.kwargs["pk"])
+        return Case(profile=self.profile)
+
+    @property
+    def cancel_url(self):
+        return self.case.get_absolute_url() if self.case.pk else reverse_lazy("oblivio:case-list")
+
+
+class CaseDetail(CaseScope, DetailView):
+    template_name = "pages/case_detail.html"
+
+    def get_object(self, queryset=None):
+        return self.case
+
+    def get_context_data(self, **kwargs):
+        matches = self.case.matches.for_profile(self.profile).order_by("pk")
+        return super().get_context_data(
+            case=self.case,
+            matches=Paginator(matches, 50).get_page(self.request.GET.get("matches_page")),
+            events=Paginator(self.case.events.all(), 30).get_page(self.request.GET.get("page")),
+            **kwargs,
+        )
+
+
+class CaseOperation(CaseScope, FormPageMixin, FormView):
+    def form_valid(self, form):
+        try:
+            return self.perform(form)
+        except ValidationError as error:
+            form.add_error(None, error)
+        except IntegrityError:
+            form.add_error(None, "The case could not be saved. No changes were made.")
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "The database is busy. Please try again.")
+        return self.form_invalid(form)
+
+
+class CaseEdit(CaseOperation):
+    form_class = CaseForm
+    extra_context = {"fields_template": "widgets/case_match_fields.html", "custom_fields": "matches"}
+
+    @property
+    def page_heading(self):
+        return "Edit case" if self.case.pk else "Create case"
+
+    def get_form_kwargs(self):
+        return super().get_form_kwargs() | dict(
+            instance=self.case,
+            page=self.request.GET.get("page") or self.request.POST.get("page"),
+            initial_match=self.request.GET.get("match") or self.request.POST.get("match"),
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["form_action"] = self.request.get_full_path()
+        return context
+
+    def perform(self, form):
+        self.case.edit(visible=form.visible, **form.cleaned_data)
+        return redirect(self.case)
+
+
+class CaseAction(CaseOperation):
+    form_class = CaseActionForm
+    page_heading = "Record action"
+    submit_label = "Add to timeline"
+
+    def perform(self, form):
+        self.case.add_action(**form.cleaned_data)
+        return redirect(self.case)
+
+
+class CaseResolution(CaseDetail):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, **kwargs):
+        self.object = self.case
+        try:
+            self.case.change_resolution(request.POST.get("action"))
+        except ValidationError as error:
+            return self.render_to_response(self.get_context_data(error=error.messages[0]), status=400)
+        except IntegrityError:
+            self.case.refresh_from_db()
+            return self.render_to_response(self.get_context_data(error="The case could not be saved."), status=409)
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            return self.render_to_response(self.get_context_data(error="The database is busy. Please try again."), status=409)
+        return redirect(self.case)
+
+
+class CaseDelete(CaseScope, FormPageMixin, DeleteView):
+    delete_label = "Delete case"
+    success_url = reverse_lazy("oblivio:case-list")
+
+    def get_object(self, queryset=None):
+        return self.case
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            confirmation_text=f"Delete “{self.case.title}” and its entire timeline, including private "
+                              "comments? Matches will be detached and kept. This cannot be undone.",
+            **kwargs,
+        )
+
+    def form_valid(self, form):
+        try:
+            with transaction.atomic():
+                self.profile._lock()
+                self.case.lock_for_update(self.profile.cases)
+                return super().form_valid(form)
+        except ValidationError as error:
+            form.add_error(None, error)
+        except IntegrityError:
+            form.add_error(None, "The case could not be deleted. No changes were made.")
+        except OperationalError as error:
+            if "locked" not in str(error).lower():
+                raise
+            form.add_error(None, "The database is busy. Please try again.")
+        return self.form_invalid(form)
