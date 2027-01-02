@@ -67,6 +67,8 @@ class CaseTests(TestCase):
         self.assertContains(response, "Add an event to the timeline")
         self.assertContains(response, "text-nowrap", count=5)
         self.assertNotContains(response, "oblivio-action")
+        self.assertNotContains(response, "Communication entries are personal records")
+        self.assertNotContains(response, "To resolve, confirm all discovered matches")
 
     def test_quick_validation_returns_to_case(self):
         discovered = self.make_match("pending")

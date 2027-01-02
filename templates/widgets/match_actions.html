@@ -1,5 +1,5 @@
 {% if match.resolution_action == "remove" %}
-  <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:match-resolution' match.pk %}">Mark removed</a>
+  <a class="btn btn-primary btn-sm" href="{% url 'oblivio:match-resolution' match.pk %}">Mark removed</a>
 {% else %}
   <button type="button" class="btn btn-outline-primary btn-sm" disabled>Mark removed</button>
 {% endif %}

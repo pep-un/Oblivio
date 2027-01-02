@@ -17,9 +17,6 @@
   </form>
   <a class="btn btn-outline-danger text-nowrap ms-auto" href="{% url 'oblivio:case-delete' case.pk %}"><span class="bi bi-trash" aria-hidden="true"></span> Delete case</a>
 </div>
-{% if not case.resolved_at and not case.can_resolve %}
-  <p class="text-secondary">To resolve, confirm all discovered matches and mark every positive match removed. At least one positive match is required.</p>
-{% endif %}
 <h2 class="h5 mt-4">Matches</h2>
 {% for group in resource_groups %}
   {% include "widgets/resource_card.html" with group=group detail_origin=detail_origin %}
@@ -32,7 +29,6 @@
   <h2 class="h5">Timeline</h2>
   <a class="btn btn-outline-primary text-nowrap" href="{% url 'oblivio:case-event' case.pk %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add an event to the timeline</a>
 </div>
-<p class="text-secondary small">Communication entries are personal records, not proof of delivery. Add a comment to correct an entry.</p>
 <ol class="list-unstyled border-start border-primary ms-2">
   {% for event in events %}
     <li class="ps-3 pb-3 text-break position-relative">
