@@ -22,7 +22,7 @@ class ModelTests(TestCase):
     def test_only_models_in_current_backlog_scope_exist(self):
         self.assertEqual(
             [model.__name__ for model in apps.get_app_config("oblivio").get_models()],
-            ["User", "Profile", "ProfileAttribute", "Resource", "Match"],
+            ["User", "Profile", "ProfileAttribute", "Resource", "Match", "Case", "Event"],
         )
         self.assertEqual(settings.AUTH_USER_MODEL, "oblivio.User")
 
@@ -73,7 +73,7 @@ class FoundationViewTests(PageTests):
         login = self.client.get(reverse("login"))
         self.assertHides(login, 'aria-label="Main navigation"', 'class="nav-link disabled"')
 
-    def test_navigation_highlights_current_section_and_keeps_cases_disabled(self):
+    def test_navigation_highlights_current_section(self):
         self.client.force_login(self.user)
         profile = Profile.objects.create(owner=self.user, display_name="Navigation test")
         attribute = ProfileAttribute.objects.create(profile=profile, kind="alias", value="Synthetic")
@@ -85,6 +85,7 @@ class FoundationViewTests(PageTests):
         profile_url = route("profile")
         matches_url = route("match-list")
         for section, routes in (
+            ("cases", [("case-list", []), ("case-create", [])]),
             ("profile", [("profile", []), ("profile-edit", []), ("profile-delete", []),
                          ("attribute-create", []), ("attribute-edit", [attribute.pk]),
                          ("attribute-delete", [attribute.pk])]),
@@ -96,13 +97,11 @@ class FoundationViewTests(PageTests):
                 with self.subTest(route=name):
                     response = self.client.get(reverse(f"oblivio:{name}", args=args))
                     self.assertEqual(response.status_code, 200)
-                    for label, url in (("Profile", profile_url), ("Matches", matches_url)):
+                    for label, url in (("Profile", profile_url), ("Matches", matches_url), ("Cases", route("case-list"))):
                         active = label.lower() == section
                         attrs = 'class="nav-link active" aria-current="true"' if active else 'class="nav-link"'
                         self.assertContains(response, f'<a href="{url}" {attrs}>{label}</a>', html=True)
                     self.assertContains(response, 'aria-current="true"', count=1)
-                    self.assertContains(response, '<button type="button" class="nav-link disabled" disabled title="Available in release 0.2">Cases</button>', html=True)
-        self.assertEqual(self.client.get("/cases/").status_code, 404)
 
     def test_action_styles_preserve_button_sizes(self):
         css_path = finders.find("oblivio.css")

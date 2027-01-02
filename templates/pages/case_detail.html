@@ -1,0 +1,56 @@
+{% extends "main.html" %}
+{% block title %}{{ case.title }}{% endblock %}
+{% block content %}
+<h1 class="h3 text-break">{{ case.title }} <span class="badge text-bg-secondary">{{ case.status }}</span></h1>
+<div class="text-break">{{ case.description|linebreaks }}</div>
+{% if error %}<p role="alert" class="alert alert-warning">{{ error }}</p>{% endif %}
+<div class="d-flex flex-wrap gap-2 my-3">
+  <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:case-edit' case.pk %}">Edit case</a>
+  <form method="post" action="{% url 'oblivio:case-resolution' case.pk %}">
+    {% csrf_token %}
+    {% if case.resolved_at %}
+      <button class="btn btn-outline-primary oblivio-action" name="action" value="reopen">Reopen case</button>
+    {% else %}
+      <button class="btn btn-primary oblivio-action" name="action" value="resolve" {% if not case.can_resolve %}disabled{% endif %}>Resolve case</button>
+    {% endif %}
+  </form>
+  <a class="btn btn-outline-danger oblivio-action ms-auto" href="{% url 'oblivio:case-delete' case.pk %}">Delete case</a>
+</div>
+{% if not case.resolved_at and not case.can_resolve %}
+  <p class="text-secondary">To resolve, confirm all discovered matches and mark every positive match removed. At least one positive match is required.</p>
+{% endif %}
+<h2 class="h5 mt-4">Matches</h2>
+<ul class="list-group">
+  {% for match in matches %}
+    <li class="list-group-item text-break">
+      <a href="{% url 'oblivio:match-detail' match.pk %}">#{{ match.pk }} · {{ match.resource.hostname }} · {{ match.attribute.get_kind_display }}</a>
+      — {{ match.get_validation_status_display }} · {{ match.get_removal_display }}
+    </li>
+  {% empty %}
+    <li class="list-group-item text-secondary">Edit this case to attach matches.</li>
+  {% endfor %}
+</ul>
+{% if matches.has_previous %}<a href="?matches_page={{ matches.previous_page_number }}&amp;page={{ events.number }}">Previous matches</a>{% endif %}
+{% if matches.has_next %}<a href="?matches_page={{ matches.next_page_number }}&amp;page={{ events.number }}">More matches</a>{% endif %}
+<div class="d-flex flex-wrap align-items-center justify-content-between mt-4 mb-2">
+  <h2 class="h5">Timeline</h2>
+  <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:case-event' case.pk %}">Record action</a>
+</div>
+<p class="text-secondary small">Communication entries are personal records, not proof of delivery. Add a comment to correct an entry.</p>
+<ol class="list-unstyled border-start border-primary ms-2">
+  {% for event in events %}
+    <li class="ps-3 pb-3 text-break position-relative">
+      <span class="position-absolute start-0 translate-middle-x text-primary" aria-hidden="true">●</span>
+      <strong>{{ event.get_event_type_display }}</strong>
+      {% if event.metadata.match_id %}#{{ event.metadata.match_id }}{% endif %}
+      {{ event.metadata.status }}
+      <div class="small text-secondary">{{ event.occurred_at|date:"Y-m-d H:i T" }} · {{ event.get_source_display }}</div>
+      {{ event.comment|linebreaksbr }}
+    </li>
+  {% empty %}
+    <li class="ps-3">No activity yet.</li>
+  {% endfor %}
+</ol>
+{% if events.has_previous %}<a href="?page={{ events.previous_page_number }}&amp;matches_page={{ matches.number }}">Newer entries</a>{% endif %}
+{% if events.has_next %}<a href="?page={{ events.next_page_number }}&amp;matches_page={{ matches.number }}">Older entries</a>{% endif %}
+{% endblock %}

@@ -1,10 +1,17 @@
 from django.urls import path
 
-from . import views
+from . import case_views, views
 
 app_name = "oblivio"
 
 urlpatterns = [
+    path("cases/", case_views.CaseList.as_view(), name="case-list"),
+    path("cases/new/", case_views.CaseEdit.as_view(), name="case-create"),
+    path("cases/<int:pk>/", case_views.CaseDetail.as_view(), name="case-detail"),
+    path("cases/<int:pk>/edit/", case_views.CaseEdit.as_view(), name="case-edit"),
+    path("cases/<int:pk>/delete/", case_views.CaseDelete.as_view(), name="case-delete"),
+    path("cases/<int:pk>/events/", case_views.CaseAction.as_view(), name="case-event"),
+    path("cases/<int:pk>/resolution/", case_views.CaseResolution.as_view(), name="case-resolution"),
     path("", views.FoundationView.as_view(), name="foundation"),
     path("matches/", views.MatchListView.as_view(), name="match-list"),
     path("matches/new/", views.MatchCreateView.as_view(), name="match-create"),

@@ -11,6 +11,7 @@ from django.core.validators import URLValidator
 from django.db import models, transaction
 from django.db.backends.signals import connection_created
 from django.db.models.functions import SHA256
+from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
@@ -248,6 +249,7 @@ class Resource(TimestampedModel):
             self.save(update_fields=["url", "updated_at"])
 
         changed = []
+        previous_states = {}
         targets = retained if url_changed or bulk_all else retained & rows.keys()
         for match in self.matches.filter(pk__in=targets):
             row = rows.get(match.pk, {})
@@ -256,6 +258,7 @@ class Resource(TimestampedModel):
                 status = bulk_status
             elif url_changed and status == match.validation_status:
                 status = Match.ValidationStatus.DISCOVERED
+            previous_states[match.pk] = (match.validation_status, match.is_resolved)
             validated = match.apply_validation(status, identity_changed=url_changed)
             notes = row.get("notes", match.notes)
             if validated or match.notes != notes:
@@ -264,6 +267,8 @@ class Resource(TimestampedModel):
                 changed.append(match)
 
         Match.objects.bulk_update(changed, ["validation_status", "validation_at", "resolved_at", "notes", "updated_at"])
+        for match in changed:
+            match.record_case_change(previous_states[match.pk])
 
         if removed:
             self.matches.filter(attribute_id__in=removed).delete()
@@ -281,13 +286,14 @@ class MatchQuerySet(models.QuerySet):
 
 
 class Match(TimestampedModel):
-    REVISION_FIELDS = ("pk", "attribute_id", "validation_status", "validation_at", "resolved_at", "updated_at")
+    REVISION_FIELDS = ("pk", "attribute_id", "case_id", "validation_status", "validation_at", "resolved_at", "updated_at")
 
     class ValidationStatus(models.TextChoices):
         DISCOVERED = "discovered", "Discovered"
         CONFIRMED_POSITIVE = "confirmed_positive", "Confirmed positive"
         CONFIRMED_NEGATIVE = "confirmed_negative", "Confirmed negative"
 
+    case = models.ForeignKey("Case", on_delete=models.SET_NULL, null=True, blank=True, related_name="matches")
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE, related_name="matches")
     attribute = models.ForeignKey(ProfileAttribute, on_delete=models.CASCADE, related_name="matches")
     validation_status = models.CharField(
@@ -356,8 +362,10 @@ class Match(TimestampedModel):
         self._lock_for_review(profile, revision)
         if not self.is_discovered or status == self.ValidationStatus.DISCOVERED:
             raise ValidationError("Only discovered matches can be confirmed using this action.")
+        previous = self.validation_status, self.is_resolved
         self.apply_validation(status)
         self.save(update_fields=["validation_status", "validation_at", "resolved_at", "updated_at"])
+        self.record_case_change(previous)
 
     @transaction.atomic
     def update_resolution(self, *, profile: Profile, revision: str, action: str, note: str):
@@ -369,11 +377,13 @@ class Match(TimestampedModel):
         now = timezone.now()
         if not action or action != self.resolution_action:
             raise ValidationError("This resolution action is not available for the current match state.")
+        previous = self.validation_status, self.is_resolved
         self.resolved_at = now if action == "remove" else None
         label = "Marked removed" if self.is_resolved else "Reopened"
         entry = f"{label} ({now.isoformat(timespec='seconds')}): {note}"
         self.notes = f"{self.notes}\n\n{entry}" if self.notes else entry
         self.save(update_fields=["resolved_at", "notes", "updated_at"])
+        self.record_case_change(previous)
 
     @transaction.atomic
     def delete_reviewed(self, *, profile: Profile, revision: str):
@@ -384,3 +394,165 @@ class Match(TimestampedModel):
     def clean(self):
         if self.resource_id and self.attribute_id and self.resource.profile_id != self.attribute.profile_id:
             raise ValidationError({"attribute": "Select an attribute from the resource's profile."})
+
+        if self.case_id and self.resource_id and self.case.profile_id != self.resource.profile_id:
+            raise ValidationError({"case": "Select a case from the resource's profile."})
+
+    def record_case_change(self, previous):
+        """Record actual transitions only, inside the caller's mutation transaction."""
+        if not self.case_id or previous == (self.validation_status, self.is_resolved):
+            return
+        case = Case.objects.select_for_update().get(pk=self.case_id, profile_id=self.resource.profile_id)
+        status, removed = previous
+        if status != self.validation_status:
+            case.record(Event.Type.VALIDATION, match_id=self.pk, status=self.get_validation_status_display())
+        if removed != self.is_resolved:
+            case.record(Event.Type.REMOVED if self.is_resolved else Event.Type.REOPENED_MATCH, match_id=self.pk)
+        case.reevaluate()
+
+
+class Case(TimestampedModel):
+    profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="cases")
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["profile", "resolved_at"])]
+
+    def get_absolute_url(self):
+        return reverse("oblivio:case-detail", args=[self.pk])
+
+    @property
+    def status(self):
+        return "Resolved" if self.resolved_at else "Open"
+
+    def can_resolve(self):
+        status = Match.ValidationStatus
+        return (
+            self.matches.filter(validation_status=status.CONFIRMED_POSITIVE).exists()
+            and not self.matches.filter(models.Q(validation_status=status.DISCOVERED) |
+                models.Q(validation_status=status.CONFIRMED_POSITIVE, resolved_at=None)).exists()
+        )
+
+    def available_matches(self):
+        return Match.objects.for_profile(self.profile).filter(
+            models.Q(case=None) | models.Q(case_id=self.pk)
+        ).order_by("pk")
+
+    def selection_revision(self, rows):
+        state = self.profile_id, self.pk, self.updated_at, [
+            (m.pk, m.case_id, m.updated_at) for m in rows
+        ]
+        return salted_hmac("oblivio.case-edit", repr(state), algorithm="sha256").hexdigest()
+
+    @transaction.atomic
+    def edit(self, *, title, description, matches, visible, revision):
+        profile = self.profile
+        profile._lock()
+        creating = self.pk is None
+        if not creating:
+            self.lock_for_update(profile.cases)
+        rows = list(self.available_matches().select_for_update().filter(pk__in=visible))
+        selected = {match.pk for match in matches}
+        if (len(rows) != len(visible) or not selected <= set(visible)
+                or not constant_time_compare(self.selection_revision(rows), revision)):
+            raise ValidationError("The case or match selection changed. Reload before editing.")
+        self.title, self.description = title.strip(), description
+        self.full_clean()
+        self.save()
+        if creating:
+            self.record(Event.Type.CREATED)
+        for match in rows:
+            attach = match.pk in selected
+            if attach == bool(match.case_id):
+                continue
+            match.case = self if attach else None
+            match.save(update_fields=["case", "updated_at"])
+            self.record(Event.Type.ATTACHED if attach else Event.Type.DETACHED, match_id=match.pk)
+        self.reevaluate()
+
+    def record(self, kind, **metadata):
+        return self.events.create(source=Event.Source.AUTO, event_type=kind,
+                                  metadata=metadata, occurred_at=timezone.now())
+
+    def _set_resolution(self, resolve):
+        self.resolved_at = timezone.now() if resolve else None
+        self.save(update_fields=["resolved_at", "updated_at"])
+        self.record(Event.Type.RESOLVED if resolve else Event.Type.REOPENED)
+
+    def reevaluate(self):
+        if self.resolved_at and not self.can_resolve():
+            self._set_resolution(False)
+
+    @transaction.atomic
+    def change_resolution(self, action):
+        self.profile._lock()
+        self.lock_for_update(self.profile.cases)
+        if action == "resolve" and not self.resolved_at and self.can_resolve():
+            self._set_resolution(True)
+        elif action == "reopen" and self.resolved_at:
+            self._set_resolution(False)
+        else:
+            raise ValidationError("This case cannot change to the requested state.")
+
+    @transaction.atomic
+    def add_action(self, *, event_type, comment="", occurred_at=None):
+        self.profile._lock()
+        self.lock_for_update(self.profile.cases)
+        comment = comment.strip()
+        if event_type not in Event.MANUAL_TYPES or (event_type == Event.Type.COMMENT and not comment):
+            raise ValidationError("Choose a manual action and enter text for a comment.")
+        now = timezone.now()
+        if occurred_at and occurred_at > now:
+            raise ValidationError("The occurrence cannot be in the future.")
+        return self.events.create(source=Event.Source.MANUAL, event_type=event_type,
+                                  comment=comment, occurred_at=occurred_at or now)
+
+
+class Event(models.Model):
+    class Source(models.TextChoices):
+        MANUAL = "manual", "Manual"
+        AUTO = "auto", "Automatic"
+
+    class Type(models.TextChoices):
+        COMMENT = "comment", "Comment"
+        REQUEST = "request_sent", "Request sent"
+        REMINDER = "reminder_sent", "Reminder sent"
+        RESPONSE = "response_received", "Response received"
+        OTHER = "other", "Other"
+        CREATED = "created", "Case created"
+        ATTACHED = "attached", "Match attached"
+        DETACHED = "detached", "Match detached"
+        VALIDATION = "validation", "Validation changed"
+        REMOVED = "removed", "Match marked removed"
+        REOPENED_MATCH = "match_reopened", "Match reopened"
+        RESOLVED = "resolved", "Case resolved"
+        REOPENED = "reopened", "Case reopened"
+
+    MANUAL_TYPES = (Type.COMMENT, Type.REQUEST, Type.REMINDER, Type.RESPONSE, Type.OTHER)
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="events")
+    event_type = models.CharField(max_length=24, choices=Type.choices)
+    source = models.CharField(max_length=8, choices=Source.choices)
+    comment = models.TextField(blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    occurred_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        indexes = [models.Index(fields=["case", "occurred_at"])]
+
+
+@receiver(post_delete, sender=Match)
+def record_deleted_match(sender, instance, origin, **kwargs):
+    # The collector bypasses individual delete methods, including parent cascades.
+    # Do not recreate history while deleting the owning profile or user.
+    if not instance.case_id or getattr(origin, "model", type(origin)) in (Profile, User):
+        return
+    case = Case.objects.select_for_update().filter(pk=instance.case_id).first()
+    if case:
+        case.record(Event.Type.DETACHED, match_id=instance.pk)
+        case.save(update_fields=["updated_at"])
+        case.reevaluate()

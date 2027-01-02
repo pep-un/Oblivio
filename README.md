@@ -32,7 +32,7 @@ Oblivio is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 The project currently provides authentication, profile management, manual match creation,
 a paginated match inventory, individual details and shared resource editing.
 The inventory supports URL, site, type, validation and removal filters, manual resolution/reopening
-and confirmed match deletion. Case management remains a later release. Python 3.12+ is required.
+and confirmed match deletion. Cases group matches and track erasure actions. Python 3.12+ is required.
 
 ```sh
 python3.12 -m venv .venv
@@ -56,8 +56,7 @@ forms and filters are rendered server-side without JavaScript.
 
 After updating from OB-03, run `python manage.py migrate` to create the Resource
 and Match tables. The migration is additive. The home page redirects to the match
-list at `/matches/`. The authenticated header includes Profile and Matches navigation
-and a disabled Cases button until release 0.2. Choose **Add matches**,
+list at `/matches/`. The authenticated header includes Profile, Matches and Cases navigation. Choose **Add matches**,
 enter an HTTP(S) URL and select one or more active attributes; optionally add notes.
 The application records the URL without contacting the website and skips existing matches.
 After submission it returns to the list; raw attribute values and notes are not shown there.
@@ -67,6 +66,20 @@ Before upgrading an existing database, see the [migration precautions](OPERATION
 Changing the URL clears removal dates and resets unchanged validations. Unchecking
 a linked attribute permanently deletes its match after confirmation. See [F02](SPECIFICATIONS.md)
 for the full review workflow.
+
+### Cases and activity
+
+Back up an existing SQLite database before running migrations. Migration 0007
+follows 0006_attribute_digest and preserves existing matches as unassigned.
+Open **Cases** to create a case or select matches, saving before changing pages.
+Detach a match before assigning it to another case. Resolve the case manually
+once all discoveries have been reviewed and every positive match marked removed;
+at least one positive is required. Loss of eligibility reopens the case.
+
+Use **Record action** for comments and past communications. Nothing is sent.
+Add a new comment to correct the record. The timeline also tracks grouping,
+validation, removal and resolution changes. Deleting a case permanently deletes
+its timeline, including private comments, but preserves its matches.
 
 To run the checks from the repository root:
 

@@ -42,3 +42,14 @@ class MatchTable(tables.Table):
     class Meta:
         orderable = False
         empty_text = "No matches yet."
+
+
+class CaseTable(tables.Table):
+    row_header = "title"
+    title = tables.Column(linkify=True, attrs=BREAK)
+    status = tables.Column()
+    updated_at = tables.DateTimeColumn()
+
+    class Meta:
+        orderable = False
+        empty_text = "No cases yet."

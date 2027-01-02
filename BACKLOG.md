@@ -67,6 +67,7 @@ SIM-07–15 cover batched match writes, paginated editing, URL validation, norma
 - **Deliverables:** Case model, nullable Match.case migration, scoped forms, case list/detail/edit and state services.
 - **Acceptance:** One case groups multiple same-profile matches; empty cases are valid but not resolvable; eligibility requires positive resolved matches and no discovered matches; changes invalidating eligibility reopen the case; deletion detaches matches; existing 0.1 data is preserved.
 - **Verification:** Upgrade from 0.1, cross-profile grouping, empty/negative/mixed cases, transitions, deletion/detachment, rollback.
+- **Status:** Implemented for review on current main; approval pending.
 
 ### [ ] OB-08 — Case events and timeline
 
@@ -75,6 +76,7 @@ SIM-07–15 cover batched match writes, paginated editing, URL validation, norma
 - **Deliverables:** Event model/migration, event service, chronological vertical timeline and manual action form.
 - **Acceptance:** Every Event has exactly one required Case relation; manual actions accept comments and occurrence dates; automatic case and relevant match transitions create case-scoped events; chronology is newest first with stable ties; unrelated match changes create no Event; case deletion removes its timeline.
 - **Verification:** Event relationship constraints, ordering/backdating, rollback, manual/automatic classification, foreign-case attempts, correction and cascading deletion.
+- **Status:** Implemented for review on current main; approval pending.
 
 ### [ ] OB-09 — Plain-text correspondence
 

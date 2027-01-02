@@ -131,7 +131,7 @@ class ReleaseWorkflowTests(PageTests):
             }), inventory)
             self.assertEqual(set(resource.matches.values_list("pk", flat=True)), {positive.pk, negative.pk})
             self.assertEqual(profile.attributes.count(), 3)
-            self.assertEqual(client.get("/cases/").status_code, 404)
+            self.assertContains(client.get("/cases/"), "Create case")
             self.assertRedirects(self.post(client, reverse("logout"), {}), reverse("login"))
             self.assertRedirects(client.get(inventory), reverse("login") + "?next=" + inventory)
 

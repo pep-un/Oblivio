@@ -1,7 +1,7 @@
 from django import forms
 from django.core.paginator import Paginator
 
-from .models import Match, ProfileAttribute, Resource
+from .models import Case, Event, Match, ProfileAttribute, Resource
 
 
 ProfileAttributeForm = forms.modelform_factory(
@@ -123,4 +123,39 @@ class MatchResolutionForm(MatchRevisionForm):
     note = forms.CharField(
         widget=forms.Textarea({"rows": 4}),
         help_text="A note is required and will be appended to the existing notes.",
+    )
+
+
+class CaseMatchChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return (f"#{obj.pk} · {obj.resource.url} · {obj.attribute.get_kind_display()} "
+                f"({obj.attribute.value}) · {obj.get_validation_status_display()} · {obj.get_removal_display()}")
+
+
+class CaseForm(RevisionForm, forms.ModelForm):
+    matches = CaseMatchChoiceField(queryset=Match.objects.none(), required=False,
+                                   widget=forms.CheckboxSelectMultiple)
+
+    class Meta:
+        model = Case
+        fields = ["title", "description"]
+
+    def __init__(self, *args, page=1, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.match_page = Paginator(self.instance.available_matches(), 100).get_page(page)
+        rows = list(self.match_page)
+        self.visible = {row.pk for row in rows}
+        self.fields["matches"].queryset = self.instance.available_matches().filter(pk__in=self.visible)
+        if not self.is_bound:
+            self.initial["matches"] = [row.pk for row in rows if row.case_id]
+            self.initial["revision"] = self.instance.selection_revision(rows)
+
+
+class CaseActionForm(forms.Form):
+    event_type = forms.ChoiceField(choices=[(kind.value, kind.label) for kind in Event.MANUAL_TYPES])
+    comment = forms.CharField(widget=forms.Textarea(attrs={"rows": 4}), required=False,
+                              help_text="Required for comments. Add a new comment to correct an earlier entry.")
+    occurred_at = forms.DateTimeField(
+        required=False, widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        help_text="Leave blank for now. Use the application's configured time zone.",
     )
