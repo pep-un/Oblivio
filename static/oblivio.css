@@ -4,31 +4,24 @@
     max-inline-size: 100%;
 }
 
+.btn-group-sm > .btn {
+    inline-size: 2rem;
+}
+
 .validation-thumbs > .btn {
+    inline-size: auto;
     block-size: 1.75em;
     aspect-ratio: 1 / 1;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
 }
 
 .label-help {
-    display: inline-flex;
     width: 1.25rem;
     height: 1.25rem;
-    justify-content: center;
-    align-items: center;
     cursor: pointer;
     font-size: .75rem;
-    font-weight: 600;
 }
 
 .label-help-panel {
-    position: absolute;
-    inset-inline-start: 0;
-    top: 100%;
-    z-index: 3;
     width: 12rem;
     max-width: 70vw;
 }

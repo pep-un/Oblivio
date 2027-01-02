@@ -1,0 +1,10 @@
+{% extends "widgets/form.html" %}
+{% block notice %}
+  {% if profileattribute %}
+    <p>Delete the {{ object.get_kind_display }} attribute “{{ object.value }}”? Any linked matches will also be deleted. This cannot be undone.</p>
+  {% elif match %}
+    <p>Delete the {{ object.attribute.get_kind_display }} match at {{ object.resource.url }}? Its notes and validation/removal state will be permanently deleted. The URL, profile attribute and other matches remain.</p>
+  {% else %}
+    <p>Delete “{{ object.display_name }}” and all its personal information and exposure records? This cannot be undone.</p>
+  {% endif %}
+{% endblock %}

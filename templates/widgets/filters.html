@@ -1,16 +1,12 @@
-{% load django_bootstrap5 oblivio_widgets %}
-{% with active_count=filter.form|active_filter_count %}
+{% load django_bootstrap5 %}
+{% with active_count=filter.form.changed_data|length %}
   <details class="dropdown filter-dropdown d-inline-block"{% if filter.form.errors %} open{% endif %}>
     <summary class="btn btn-outline-secondary dropdown-toggle">
       <span class="bi bi-funnel" aria-hidden="true"></span> Filters
-      {% if active_count %}<span class="badge rounded-pill text-bg-primary ms-1">{{ active_count }}<span class="visually-hidden"> active filter{{ active_count|pluralize }}</span></span>{% endif %}
+      {% if filter.form.is_valid and active_count %}<span class="badge rounded-pill text-bg-primary ms-1">{{ active_count }}<span class="visually-hidden"> active filter{{ active_count|pluralize }}</span></span>{% endif %}
     </summary>
     <form method="get" action="{{ filter_url }}" class="dropdown-menu filter-panel shadow-sm p-3 mt-1" aria-label="{{ filter_label }}">
-      {% bootstrap_form_errors filter.form type="non_fields" %}
-      {% for field in filter.form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
-      {% for field in filter.form.visible_fields %}
-        {% bootstrap_field field %}
-      {% endfor %}
+      {% bootstrap_form filter.form %}
       <div class="d-flex justify-content-end gap-2">
         <a class="btn btn-outline-secondary" href="{{ filter_url }}">Clear</a>
         <button class="btn btn-primary" type="submit">Apply</button>

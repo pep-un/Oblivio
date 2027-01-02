@@ -7,9 +7,8 @@ urlpatterns = [
     path(
         "accounts/login/",
         auth_views.LoginView.as_view(
-            template_name="main.html",
+            template_name="widgets/form.html",
             extra_context={
-                "content_template": "widgets/form.html",
                 "page_title": "Log in",
                 "page_heading": "Log in to Oblivio",
                 "submit_label": "Log in",

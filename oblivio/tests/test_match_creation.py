@@ -2,15 +2,15 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
-from django.test import Client, SimpleTestCase, TestCase
-from django.urls import reverse
+from django.db import IntegrityError, connection, transaction
+from django.test.utils import CaptureQueriesContext
+from django.test import Client, SimpleTestCase
 from django.utils import timezone
 
 from oblivio.forms import MatchCreateForm
-from oblivio.models import Match, Profile, ProfileAttribute, Resource
-from oblivio.resource_urls import canonicalize_url
-from oblivio.services import create_matches
+from oblivio.models import Match, Resource
+
+from .helpers import PageTests, route, create_owner
 
 
 class URLTests(SimpleTestCase):
@@ -24,7 +24,7 @@ class URLTests(SimpleTestCase):
             ("https://example.org?", "https://example.org/?"),
         ):
             with self.subTest(source=source):
-                self.assertEqual(canonicalize_url(source), expected)
+                self.assertEqual(Resource.canonicalize_url(source), expected)
 
     def test_reject_ambiguous_urls(self):
         for url in (
@@ -37,39 +37,30 @@ class URLTests(SimpleTestCase):
         ):
             with self.subTest(url=url):
                 with self.assertRaises(ValidationError):
-                    canonicalize_url(url)
+                    Resource.canonicalize_url(url)
 
 
-class MatchCreationTests(TestCase):
+class MatchCreationTests(PageTests):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="match-owner")
-        cls.other = User.objects.create_user(username="match-other")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Owner")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Other")
+        cls.user, cls.profile = create_owner("match-owner", "Owner")
+        cls.other, cls.foreign = create_owner("match-other", "Other")
         cls.attributes = [
-            ProfileAttribute.objects.create(profile=cls.profile, kind="email", value="personal@example.invalid"),
-            ProfileAttribute.objects.create(profile=cls.profile, kind="email", value="work@example.invalid", label="Work"),
-            ProfileAttribute.objects.create(profile=cls.profile, kind="alias", value="<script>synthetic</script>"),
+            cls.profile.attributes.create(kind="email", value="personal@example.invalid"),
+            cls.profile.attributes.create(kind="email", value="work@example.invalid", label="Work"),
+            cls.profile.attributes.create(kind="alias", value="<script>synthetic</script>"),
         ]
-        cls.inactive = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="other", value="inactive synthetic", active=False
-        )
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="other", value="foreign synthetic"
-        )
+        cls.inactive = cls.profile.attributes.create(kind="other", value="inactive synthetic", active=False)
+        cls.foreign_attribute = cls.foreign.attributes.create(kind="other", value="foreign synthetic")
 
     def setUp(self):
         self.client.force_login(self.user)
-        self.url = reverse("oblivio:match-create")
+        self.url = route("match-create")
         self.ids = [attribute.pk for attribute in self.attributes]
 
     def submit(self, url="https://EXAMPLE.org:443#section", attributes=None, **data):
-        return self.client.post(
-            self.url, {"url": url, "attributes": self.ids if attributes is None else attributes,
-                       "notes": "Synthetic note", **data}
-        )
+        ids = self.ids if attributes is None else attributes
+        return self.client.post(self.url, {"url": url, "attributes": ids, "notes": "Synthetic note", **data})
 
     def assert_empty(self):
         self.assertFalse(Resource.objects.exists())
@@ -80,12 +71,9 @@ class MatchCreationTests(TestCase):
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "widgets/form.html")
         self.assertContains(response, 'type="checkbox"', count=3)
-        self.assertContains(response, "Email: work@example.invalid (Work)")
-        self.assertContains(response, "&lt;script&gt;synthetic&lt;/script&gt;")
-        self.assertNotContains(response, "<script>")
-        self.assertNotContains(response, "foreign synthetic")
-        self.assertNotContains(response, "inactive synthetic")
-        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertShows(response, "Email: work@example.invalid (Work)", "&lt;script&gt;synthetic&lt;/script&gt;",
+                         'name="csrfmiddlewaretoken"')
+        self.assertHides(response, "<script>", "foreign synthetic", "inactive synthetic")
         self.assert_empty()
 
     def test_create_three_with_no_network_and_duplicate_submission(self):
@@ -93,8 +81,8 @@ class MatchCreationTests(TestCase):
             "socket.getaddrinfo", side_effect=AssertionError("network forbidden")
         ):
             response = self.submit(profile=self.foreign.pk, owner=self.other.pk)
-            self.assertRedirects(response, reverse("oblivio:match-list"), fetch_redirect_response=False)
-            page = self.client.get(reverse("oblivio:match-list"))
+            self.assertRedirects(response, route("match-list"), fetch_redirect_response=False)
+            page = self.client.get(route("match-list"))
             self.assertContains(page, "Matches created: 3. Already existing: 0.")
             self.assertContains(page, "https://example.org/", count=3)
             self.assertContains(page, 'aria-label="Confirm discovered match"', count=3)
@@ -113,8 +101,8 @@ class MatchCreationTests(TestCase):
                 resolved_at=now, notes="Original notes"
             )
             response = self.submit(url="https://example.org/", notes="Replacement")
-            self.assertRedirects(response, reverse("oblivio:match-list"), fetch_redirect_response=False)
-            self.assertContains(self.client.get(reverse("oblivio:match-list")), "Matches created: 0. Already existing: 3.")
+            self.assertRedirects(response, route("match-list"), fetch_redirect_response=False)
+            self.assertContains(self.client.get(route("match-list")), "Matches created: 0. Already existing: 3.")
             match.refresh_from_db()
             self.assertEqual(match.notes, "Original notes")
             self.assertEqual(match.validation_status, Match.ValidationStatus.CONFIRMED_POSITIVE)
@@ -164,26 +152,43 @@ class MatchCreationTests(TestCase):
         client.get(self.url, {"url": "https://example.org", "attributes": self.ids})
         self.assert_empty()
 
-    def test_service_rechecks_a_stale_bound_form(self):
+    def test_form_normalizes_once_and_keeps_the_scheme_mandatory(self):
+        for url in ("example.org", " https://example.org", "ftp://example.org"):
+            form = MatchCreateForm({"url": url, "attributes": self.ids}, profile=self.profile)
+            self.assertIn("url", form.errors)
+        with patch.object(Resource, "canonicalize_url", wraps=Resource.canonicalize_url) as normalize:
+            form = MatchCreateForm({"url": "https://BÜCHER.example", "attributes": self.ids}, profile=self.profile)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(form.instance.url, "https://xn--bcher-kva.example/")
+            normalize.assert_called_once()
+
+    def test_profile_rechecks_a_stale_bound_form(self):
         form = MatchCreateForm({"url": "https://example.org", "attributes": self.ids}, profile=self.profile)
         self.assertTrue(form.is_valid())
         self.profile.attributes.filter(pk=self.ids[1]).update(active=False)
         with self.assertRaises(ValidationError):
-            create_matches(profile=self.profile, url=form.cleaned_data["url"], attributes=form.cleaned_data["attributes"])
+            self.profile.create_matches(url=form.cleaned_data["url"], attributes=form.cleaned_data["attributes"])
         self.assert_empty()
         with self.assertRaises(ValidationError):
-            create_matches(profile=self.profile, url="https://example.org", attributes=[self.foreign_attribute])
+            self.profile.create_matches(url="https://example.org", attributes=[self.foreign_attribute])
         self.assert_empty()
 
+    def test_batch_creation_query_budget(self):
+        attributes = [self.profile.attributes.create(kind="alias", value=f"test-{n}") for n in range(25)]
+        for expected in [(25, 0), (0, 25)]:
+            with CaptureQueriesContext(connection) as queries:
+                result = self.profile.create_matches(url="https://batch.example/", attributes=attributes)
+            self.assertEqual(result, expected)
+            self.assertLess(len(queries), 15)
+
     def test_partial_write_rolls_back(self):
-        original = Match.objects.get_or_create
+        original = Match.objects.bulk_create
 
-        def fail_second(**kwargs):
-            if kwargs["attribute"].pk == self.ids[1]:
-                raise IntegrityError("synthetic failure")
-            return original(**kwargs)
+        def fail_after_first(matches):
+            original(matches[:1])
+            raise IntegrityError("synthetic failure")
 
-        with patch.object(Match.objects, "get_or_create", side_effect=fail_second):
+        with patch.object(Match.objects, "bulk_create", side_effect=fail_after_first):
             response = self.submit()
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "No changes were made.")
@@ -193,7 +198,7 @@ class MatchCreationTests(TestCase):
         self.submit(attributes=self.ids[:1])
         resource = Resource.objects.get()
         for create in (
-            lambda: Resource.objects.create(profile=self.profile, url=resource.url),
+            lambda: self.profile.resources.create(url=resource.url),
             lambda: Match.objects.create(resource=resource, attribute=self.attributes[0]),
             lambda: Match.objects.create(resource=resource, attribute=self.attributes[1], resolved_at=timezone.now()),
         ):
@@ -210,12 +215,12 @@ class MatchCreationTests(TestCase):
     def test_referenced_attribute_cannot_change_identity_but_can_change_label(self):
         self.submit(attributes=self.ids[:1])
         attribute = self.attributes[0]
-        edit = reverse("oblivio:attribute-edit", args=[attribute.pk])
+        edit = route("attribute-edit", attribute.pk)
         response = self.client.post(edit, {"kind": "email", "value": "new@example.invalid", "active": True})
         self.assertTrue(response.context["form"].errors)
         attribute.refresh_from_db()
         self.assertEqual(attribute.value, "personal@example.invalid")
         response = self.client.post(edit, {"kind": "email", "value": attribute.value, "label": "New label", "active": True})
-        self.assertRedirects(response, reverse("oblivio:profile"))
+        self.assertRedirects(response, route("profile"))
         attribute.refresh_from_db()
         self.assertEqual(attribute.label, "New label")

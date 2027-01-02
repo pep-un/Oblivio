@@ -1,0 +1,7 @@
+{% extends "widgets/form.html" %}
+{% block notice %}
+  <div class="alert alert-info">
+    {{ object.attribute.get_kind_display }} at {{ object.resource.url }}
+    <a class="alert-link" href="{{ object.get_absolute_url }}">Match details</a>
+  </div>
+{% endblock %}

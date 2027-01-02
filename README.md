@@ -61,30 +61,24 @@ and a disabled Cases button until release 0.2. Choose **Add matches**,
 enter an HTTP(S) URL and select one or more active attributes; optionally add notes.
 The application records the URL without contacting the website and skips existing matches.
 After submission it returns to the list; raw attribute values and notes are not shown there.
-Use the eye icon for match details and the pencil icon to edit the shared resource.
-At the top, change its URL and personal-data checkboxes. Below, edit each match's
-validation and notes, or assign a validation status to selected/all retained matches.
-Save applies all changes atomically. Confirm before deleting unchecked matches; newly
-checked attributes create discovered matches with empty notes. Changing the URL
-clears prior removal dates and resets unchanged validation to discovered. URL conflicts
-and stale edits are rejected rather than silently merging or overwriting records.
-
-Use **Filters** in the inventory to combine URL, site, type, validation and removal state.
-URL and site accept case-insensitive, literal partial text; Site searches the hostname
-only, excluding the port, path and query.
-For discovered matches, use the thumbs-up or thumbs-down buttons beside **Discovered** to confirm positive or negative directly in the list. The action preserves filters, pagination and notes.
-**Mark removed** is always visible, but disabled unless the match is confirmed positive and not yet removed. For removed matches, **Reopen** remains available. For confirmed positive matches, use **Mark removed** or **Reopen** from the list
-or details and enter a note. The note is appended to existing notes with a UTC
-action timestamp. A negative match is not a removed match. Delete a match only
-after confirmation; its resource, profile attribute and sibling matches remain.
+Review discoveries in the inventory or edit a resource in pages of 100 selectable attributes.
+Save before changing pages. URL changes and "Apply to all" affect every page.
+Before upgrading an existing database, see the [migration precautions](OPERATIONS.md#upgrading-through-migration-0006_attribute_digest).
+Changing the URL clears removal dates and resets unchanged validations. Unchecking
+a linked attribute permanently deletes its match after confirmation. See [F02](SPECIFICATIONS.md)
+for the full review workflow.
 
 To run the checks from the repository root:
 
 ```sh
+python -m pip install ruff==0.11.12
+ruff check .
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test
 ```
+
+GitHub Actions runs these checks on pull requests and pushes to main.
 
 ## Accounts
 

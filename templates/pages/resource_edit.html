@@ -1,77 +1,24 @@
+{% extends "pages/match_detail.html" %}
 {% load django_bootstrap5 %}
+{% block title %}Edit matches{% endblock %}
+{% block content %}
 <form method="post">
   {% csrf_token %}
   {{ form.revision }}
-  {% include "widgets/resource_header.html" with resource=object editing=True %}
-  {% bootstrap_form_errors form type="non_fields" %}
-  <section class="card mb-4">
-    <div class="card-body">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-          <h2 class="h5 mb-1">Associated personal data</h2>
-          <div class="text-secondary small">Edit validation and notes for each match, or apply a bulk validation.</div>
-        </div>
-      </div>
-      {% bootstrap_field form.attributes %}
-      {% bootstrap_field form.confirm_removals %}
-      {% bootstrap_form_errors bulk_form type="non_fields" %}
-      <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
-        {% bootstrap_field bulk_form.status wrapper_class="mb-0 flex-grow-1" %}
-        {% bootstrap_field bulk_form.all_matches wrapper_class="mb-0" %}
-      </div>
-      {{ match_formset.management_form }}
-      {% if match_formset.non_form_errors %}
-        <div class="alert alert-danger" role="alert">{{ match_formset.non_form_errors }}</div>
-      {% endif %}
-      <div class="table-responsive">
-        <table class="table table-sm align-middle">
-          <thead>
-            <tr>
-              <th scope="col">Select</th>
-              <th scope="col">Personal data</th>
-              <th scope="col">Validation</th>
-              <th scope="col">Removal</th>
-              <th scope="col">Notes</th>
-              <th scope="col" class="text-end">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for match, row in match_rows %}
-              <tr>
-                <td>
-                  {{ row.match_id }}
-                  {{ row.match_id.errors }}
-                  {% bootstrap_form_errors row type="non_fields" %}
-                  {% bootstrap_field row.bulk_selected show_label="skip" wrapper_class="mb-0" %}
-                </td>
-                <th scope="row" class="fw-normal text-break">
-                  <div>{{ match.attribute.get_kind_display }}{% if match.attribute.label %} ({{ match.attribute.label }}){% endif %}</div>
-                  <div class="text-secondary small">{{ match.attribute.value }}</div>
-                  {% if not match.attribute.active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
-                </th>
-                <td>{% bootstrap_field row.validation_status show_label="skip" wrapper_class="mb-0" %}</td>
-                <td class="text-nowrap">
-                  {{ match.get_removal_display }}
-                  {% if match.resolved_at %}<div class="text-secondary small">{{ match.resolved_at }}</div>{% endif %}
-                </td>
-                <td>{% bootstrap_field row.notes show_label="skip" wrapper_class="mb-0" %}</td>
-                <td class="text-end text-nowrap">
-                  {% if match.validation_status == "confirmed_positive" %}
-                    <a class="btn btn-outline-primary btn-sm" href="{% url 'oblivio:match-resolution' match.pk %}">{% if match.is_resolved %}Reopen{% else %}Mark removed{% endif %}</a>
-                  {% endif %}
-                  <a class="btn btn-outline-danger btn-sm" href="{% url 'oblivio:match-delete' match.pk %}">Delete</a>
-                </td>
-              </tr>
-            {% empty %}
-              <tr><td colspan="6" class="text-secondary">No existing matches. Select personal data above to add matches.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-  <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
-    <a class="btn btn-outline-secondary" href="{% url 'oblivio:resource-detail' object.pk %}">Cancel</a>
-    <button class="btn btn-primary" type="submit">Save changes</button>
-  </div>
+  {% with resource_matches=form.rows page=form.page %}{{ block.super }}{% endwith %}
+  {% url 'oblivio:resource-detail' object.pk as cancel_url %}
+  {% include "widgets/form_actions.html" with label="Save changes" cancel_url=cancel_url only %}
 </form>
+{% endblock %}
+{% block controls %}
+  {% bootstrap_form_errors form type="non_fields" %}
+  {% if form.page.has_other_pages %}<p>Save before changing pages. URL changes and “Apply to all” affect every page.</p>{% endif %}
+  {% bootstrap_field form.attributes %}
+  {% bootstrap_field form.confirm_removals %}
+  <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
+    {% bootstrap_field form.bulk_status wrapper_class="mb-0 flex-grow-1" %}
+    {% bootstrap_field form.bulk_all wrapper_class="mb-0" %}
+  </div>
+  {{ form.rows.management_form }}
+  {{ form.rows.non_form_errors }}
+{% endblock %}

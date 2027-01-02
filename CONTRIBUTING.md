@@ -19,6 +19,13 @@ This guide applies to human and automated contributors.
 - Use synthetic examples only. Never commit secrets, real personal data, databases, exports or identifying logs. Report suspected security issues privately to the maintainers, not in public issues.
 - Contributions must comply with [LICENSE](LICENSE). Retain notices for third-party code and assets. Do not copy code or assets without permission. Keep the corresponding source accessible in accordance with the license.
 
+## Simplicity checklist
+
+- Use native Django CRUD and existing widgets where they fit. Justify new dependencies or abstractions with a current need.
+- Keep each rule in one place. Put predicates on models and coordinate multi-object writes in transactional services.
+- Remove obsolete paths and duplicate explanations. Preserve public URLs, profile isolation, validation and rollback guarantees.
+- Test observable behavior. Keep implementation assertions only for explicit contracts.
+
 ## Testing strategy
 
 Use Django's test runner and deterministic, isolated tests by default. Test against the supported database, not an unrelated engine.

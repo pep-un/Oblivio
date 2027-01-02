@@ -15,6 +15,9 @@ from django.utils import timezone
 
 from oblivio.models import Match, Profile, ProfileAttribute, Resource
 
+from .helpers import PageTests, route
+
+
 class ModelTests(TestCase):
     def test_only_models_in_current_backlog_scope_exist(self):
         self.assertEqual(
@@ -33,21 +36,20 @@ class ModelTests(TestCase):
 
 
 @override_settings(OBLIVIO_SOURCE_URL="https://example.org/source")
-class FoundationViewTests(TestCase):
+class FoundationViewTests(PageTests):
     @classmethod
     def setUpTestData(cls):
         cls.user = get_user_model().objects.create_user(username="foundation-test")
 
     def test_page_and_local_stylesheet(self):
         self.client.force_login(self.user)
-        response = self.client.get(reverse("oblivio:foundation"), follow=True)
+        response = self.client.get(route("foundation"), follow=True)
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/matches.html")
-        self.assertEqual(response.redirect_chain, [(reverse("oblivio:match-list"), 302)])
-        self.assertContains(response, "Corresponding source code")
-        self.assertContains(response, "https://example.org/source")
-        self.assertContains(response, "/static/vendor/bootstrap/bootstrap.min.css")
-        self.assertContains(response, "/static/vendor/bootstrap-icons/bootstrap-icons.min.css")
+        self.assertEqual(response.redirect_chain, [(route("match-list"), 302)])
+        self.assertShows(response, "Corresponding source code", "https://example.org/source",
+            "/static/vendor/bootstrap/bootstrap.min.css",
+            "/static/vendor/bootstrap-icons/bootstrap-icons.min.css")
         self.assertNotContains(response, "cdn.jsdelivr.net")
         self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
@@ -60,19 +62,16 @@ class FoundationViewTests(TestCase):
         self.assertContains(login, '<article class="w-100 bg-body border rounded-3 p-4 p-md-5">')
         self.assertNotContains(login, 'max-width: 42rem')
         self.client.force_login(self.user)
-        for route in ("oblivio:match-list", "oblivio:profile", "oblivio:match-create"):
-            with self.subTest(route=route):
-                response = self.client.get(reverse(route))
-                self.assertContains(response, '<main class="container-fluid col-12 col-lg-10 mx-auto ')
-                self.assertContains(response, '<nav class="container-fluid col-12 col-lg-10 mx-auto ')
-                self.assertContains(response, '<article class="w-100')
-                self.assertNotContains(response, 'max-width: 72rem')
-                self.assertNotContains(response, 'max-width: 42rem')
+        for name in ("oblivio:match-list", "oblivio:profile", "oblivio:match-create"):
+            with self.subTest(route=name):
+                response = self.client.get(reverse(name))
+                self.assertShows(response, '<main class="container-fluid col-12 col-lg-10 mx-auto ',
+                    '<nav class="container-fluid col-12 col-lg-10 mx-auto ', '<article class="w-100')
+                self.assertHides(response, 'max-width: 72rem', 'max-width: 42rem')
 
     def test_navigation_is_only_rendered_for_authenticated_users(self):
         login = self.client.get(reverse("login"))
-        self.assertNotContains(login, 'aria-label="Main navigation"')
-        self.assertNotContains(login, 'class="nav-link disabled"')
+        self.assertHides(login, 'aria-label="Main navigation"', 'class="nav-link disabled"')
 
     def test_navigation_highlights_current_section_and_keeps_cases_disabled(self):
         self.client.force_login(self.user)
@@ -83,8 +82,8 @@ class FoundationViewTests(TestCase):
             resource=resource, attribute=attribute,
             validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE, validation_at=timezone.now(),
         )
-        profile_url = reverse("oblivio:profile")
-        matches_url = reverse("oblivio:match-list")
+        profile_url = route("profile")
+        matches_url = route("match-list")
         for section, routes in (
             ("profile", [("profile", []), ("profile-edit", []), ("profile-delete", []),
                          ("attribute-create", []), ("attribute-edit", [attribute.pk]),
@@ -139,46 +138,34 @@ class FoundationViewTests(TestCase):
 class ConfigurationTests(SimpleTestCase):
     """Import fresh settings in a subprocess so environment cases are isolated."""
 
-    def check_configuration(self, expression="print(settings.DEBUG)", **overrides):
-        env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith("DJANGO_")
-            and key not in {"DATABASE_PATH", "TIME_ZONE", "OBLIVIO_SOURCE_URL"}
-        }
-        env.update(
-            DJANGO_SETTINGS_MODULE="config.settings",
-            DJANGO_SECRET_KEY="test-only-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef",
-        )
-        for key, value in overrides.items():
-            if value is None:
-                env.pop(key, None)
-            else:
-                env[key] = value
+    def check_configuration(self, expression="settings.DEBUG", **overrides):
+        env = dict(os.environ, DJANGO_SETTINGS_MODULE="config.settings", DJANGO_SECRET_KEY="test-only-secret")
+        for key in ("DATABASE_PATH", "TIME_ZONE", "OBLIVIO_SOURCE_URL"):
+            env.pop(key, None)
+        env.update(overrides)
         return subprocess.run(
             [sys.executable, "-c", f"from django.conf import settings; {expression}"],
-            cwd=Path(__file__).resolve().parents[2],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
+            cwd=settings.BASE_DIR, env={k: v for k, v in env.items() if v is not None},
+            capture_output=True, text=True,
         )
 
     def test_default_timezone_is_utc(self):
-        result = self.check_configuration(
-            'assert settings.TIME_ZONE == "UTC" and settings.USE_TZ'
-        )
+        result = self.check_configuration('assert settings.TIME_ZONE == "UTC" and settings.USE_TZ')
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_local_settings_load(self):
         self.assertEqual(self.check_configuration().returncode, 0)
 
+    def test_loopback_development_settings(self):
+        result = self.check_configuration(
+            'assert settings.DEBUG and not settings.SECURE_SSL_REDIRECT; '
+            'assert settings.ALLOWED_HOSTS == ["localhost", "127.0.0.1", "[::1]"]'
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_missing_secrets_fail(self):
         for secret in (None, "", "   "):
-            with self.subTest(secret_configured=bool(secret)):
-                result = self.check_configuration(DJANGO_SECRET_KEY=secret)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("DJANGO_SECRET_KEY", result.stderr)
+            self.assertInvalidSetting("DJANGO_SECRET_KEY", secret)
 
     def test_invalid_settings_fail_closed(self):
         for name, value in (
@@ -186,45 +173,37 @@ class ConfigurationTests(SimpleTestCase):
             ("DATABASE_PATH", ":memory:"),
             ("OBLIVIO_SOURCE_URL", "javascript:alert(1)"),
         ):
-            with self.subTest(name=name, value=value):
-                result = self.check_configuration(**{name: value})
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(name, result.stderr)
+            self.assertInvalidSetting(name, value)
 
-    def test_loopback_development_settings(self):
-        result = self.check_configuration(
-            "assert settings.DEBUG; "
-            "assert settings.ALLOWED_HOSTS == ['localhost', '127.0.0.1', '[::1]']; "
-            "assert not settings.SECURE_SSL_REDIRECT"
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def assertInvalidSetting(self, name, value):
+        with self.subTest(name=name, value=value):
+            result = self.check_configuration(**{name: value})
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(name, result.stderr)
 
 
 class WidgetTests(SimpleTestCase):
+    def render_filters(self, form):
+        return render_to_string("widgets/filters.html", {
+            "filter": {"form": form}, "filter_url": "/example/", "filter_label": "Filter examples",
+        })
+
     def test_filter_widget_renders_fields_from_any_filter_form(self):
         class ExampleFilterForm(forms.Form):
             category = forms.ChoiceField(choices=(("first", "First"),))
             status = forms.ChoiceField(choices=(("open", "Open"),))
 
-        html = render_to_string("widgets/filters.html", {
-            "filter": {"form": ExampleFilterForm()},
-            "filter_url": "/example/",
-            "filter_label": "Filter examples",
-        })
-        self.assertIn('<details class="dropdown filter-dropdown d-inline-block">', html)
-        self.assertIn('<summary class="btn btn-outline-secondary dropdown-toggle">', html)
-        self.assertIn('class="dropdown-menu filter-panel shadow-sm p-3 mt-1"', html)
-        self.assertIn('action="/example/"', html)
-        self.assertIn('aria-label="Filter examples"', html)
-        self.assertIn('>Apply</button>', html)
-        self.assertIn('>Clear</a>', html)
-        self.assertNotIn('text-bg-primary ms-1', html)
-        self.assertIn('name="category"', html)
-        self.assertIn('name="status"', html)
-        self.assertIn('href="/example/"', html)
-        self.assertNotIn('name="kind"', html)
-        self.assertNotIn('name="active"', html)
-
+        html = self.render_filters(ExampleFilterForm())
+        for fragment in (
+            '<details class="dropdown filter-dropdown d-inline-block">',
+            '<summary class="btn btn-outline-secondary dropdown-toggle">',
+            'class="dropdown-menu filter-panel shadow-sm p-3 mt-1"', 'action="/example/"',
+            'aria-label="Filter examples"', '>Apply</button>', '>Clear</a>',
+            'name="category"', 'name="status"', 'href="/example/"',
+        ):
+            self.assertIn(fragment, html)
+        for fragment in ('text-bg-primary ms-1', 'name="kind"', 'name="active"'):
+            self.assertNotIn(fragment, html)
 
     def test_filter_widget_counts_valid_visible_filters_including_zero(self):
         class ExampleFilterForm(forms.Form):
@@ -241,11 +220,7 @@ class WidgetTests(SimpleTestCase):
         form = ExampleFilterForm({
             "category": "first", "status": "false", "quantity": "0", "sort": "name",
         })
-        html = render_to_string("widgets/filters.html", {
-            "filter": {"form": form},
-            "filter_url": "/example/",
-            "filter_label": "Filter examples",
-        })
+        html = self.render_filters(form)
         self.assertIn(
             '<span class="badge rounded-pill text-bg-primary ms-1">3'
             '<span class="visually-hidden"> active filters</span></span>', html
