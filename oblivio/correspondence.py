@@ -38,7 +38,6 @@ def render_draft(case: Case, matches, kind: str, request_date=None) -> tuple[str
     if any(match.pk not in eligible for match in entries):
         raise ValidationError("Only confirmed positive matches of this case can be included.")
     context = {
-        "case_title": case.title,
         "profile_name": case.profile.display_name,
         "request_date": request_date,
         # URLs and data types only: never sensitive attribute values by default.

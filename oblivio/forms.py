@@ -197,6 +197,10 @@ class CorrespondenceForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.case = case
         self.fields["matches"].queryset = eligible_matches(case)
+        if not self.is_bound:
+            self.initial["matches"] = list(
+                self.fields["matches"].queryset.values_list("pk", flat=True)
+            )
 
 
 class CaseActionForm(forms.Form):

@@ -1,11 +1,11 @@
-{% autoescape off %}Hello,
+{% autoescape off %}Dear Sir or Madam,
 
-{% if request_date %}Further to our request dated {{ request_date|date:"Y-m-d" }}{% else %}Further to our original request ([date of the original request]){% endif %}, we still await the erasure of the personal data listed below, in connection with case "{{ case_title }}".
+{% if request_date %}Further to our request dated {{ request_date|date:"Y-m-d" }}{% else %}Further to our original request ([date of the original request]){% endif %}, we hereby remind you that the erasure of the personal data listed below remains outstanding.
 
 {% for match in matches %}- {{ match.kind }}: {{ match.url }}
 {% endfor %}
-Please confirm the erasure of this data and inform us of the actions taken.
+Please confirm the erasure of this data and inform us of the measures taken without undue delay.
 
-Regards,
+Yours faithfully,
 {{ profile_name }}
 {% endautoescape %}

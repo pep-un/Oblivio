@@ -32,14 +32,18 @@ class CorrespondenceTests(TestCase):
         return self.client.post(self.url, data)
 
     def test_form_offers_only_eligible_matches(self):
+        second_positive = self.make_match("sensitive-value-4", Match.ValidationStatus.CONFIRMED_POSITIVE)
+        self.case.matches.add(second_positive)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         form = response.context["form"]
-        self.assertEqual(list(form.fields["matches"].queryset), [self.positive])
-        self.assertEqual(list(eligible_matches(self.case)), [self.positive])
+        self.assertEqual(list(form.fields["matches"].queryset), [self.positive, second_positive])
+        self.assertEqual(list(eligible_matches(self.case)), [self.positive, second_positive])
+        self.assertEqual(form.initial["matches"], [self.positive.pk, second_positive.pk])
         self.assertContains(response, "https://test.example/")
         self.assertContains(response, "Alias")
-        for value in ("sensitive-value-1", "sensitive-value-2", "sensitive-value-3"):
+        self.assertContains(response, "checked", count=2)
+        for value in ("sensitive-value-1", "sensitive-value-2", "sensitive-value-3", "sensitive-value-4"):
             self.assertNotContains(response, value)
 
     def test_request_preview(self):
@@ -47,9 +51,10 @@ class CorrespondenceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["subject"], "Data erasure request - Owner")
         body = response.context["body"]
-        self.assertIn('case "Erasure"', body)
+        self.assertNotIn('case "Erasure"', body)
         self.assertIn("- Alias: https://test.example/", body)
-        self.assertIn("Article 17 GDPR", body)
+        self.assertIn("Pursuant to Article 17 of the General Data Protection Regulation (GDPR)", body)
+        self.assertIn("we hereby request", body)
         self.assertNotIn("sensitive-value-1", body)
         self.assertContains(response, "Draft preview")
         self.assertEqual(Event.objects.count(), 0)
@@ -103,6 +108,8 @@ class CorrespondenceTests(TestCase):
         self.case.title = "<script>alert(1)</script>"
         self.case.save()
         response = self.preview()
+        self.assertNotIn(self.case.title, response.context["subject"])
+        self.assertNotIn(self.case.title, response.context["body"])
         self.assertContains(response, "&lt;script&gt;")
         self.assertContains(response, "&lt;b&gt;")
         self.assertNotContains(response, "<script>alert(1)</script>")

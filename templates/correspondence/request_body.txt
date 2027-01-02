@@ -1,11 +1,11 @@
-{% autoescape off %}Hello,
+{% autoescape off %}Dear Sir or Madam,
 
-We request the erasure of the personal data listed below, in connection with case "{{ case_title }}".
+Pursuant to Article 17 of the General Data Protection Regulation (GDPR), we hereby request the erasure of the personal data listed below.
 
 {% for match in matches %}- {{ match.kind }}: {{ match.url }}
 {% endfor %}
-This request is made in the context of data protection law, including Article 17 GDPR where applicable. Please confirm the erasure of this data and inform us of the actions taken.
+Please confirm the erasure of this data and inform us of the measures taken without undue delay.
 
-Regards,
+Yours faithfully,
 {{ profile_name }}
 {% endautoescape %}
