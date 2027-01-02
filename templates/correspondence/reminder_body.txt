@@ -1,0 +1,11 @@
+{% autoescape off %}Hello,
+
+{% if request_date %}Further to our request dated {{ request_date|date:"Y-m-d" }}{% else %}Further to our original request ([date of the original request]){% endif %}, we still await the erasure of the personal data listed below, in connection with case "{{ case_title }}".
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Please confirm the erasure of this data and inform us of the actions taken.
+
+Regards,
+{{ profile_name }}
+{% endautoescape %}

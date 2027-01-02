@@ -6,6 +6,7 @@
 {% if error %}<p role="alert" class="alert alert-warning">{{ error }}</p>{% endif %}
 <div class="d-flex flex-wrap gap-2 my-3">
   <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:case-edit' case.pk %}">Edit case</a>
+  <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:case-correspondence' case.pk %}">Correspondence</a>
   <form method="post" action="{% url 'oblivio:case-resolution' case.pk %}">
     {% csrf_token %}
     {% if case.resolved_at %}

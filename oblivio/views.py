@@ -19,10 +19,12 @@ from django.views.generic import (
 )
 from django_filters.views import FilterView
 
+from .correspondence import eligible_matches, render_draft
 from .filters import MatchFilter, ProfileAttributeFilter
 from .forms import (
     CaseActionForm,
     CaseForm,
+    CorrespondenceForm,
     MatchCreateForm,
     MatchEditForm,
     MatchQuickValidationForm,
@@ -31,7 +33,7 @@ from .forms import (
     ProfileAttributeForm,
     ResourceEditForm,
 )
-from .models import Case, Match, Profile, ProfileAttribute
+from .models import Case, Event, Match, Profile, ProfileAttribute
 from .tables import CaseTable, ProfileAttributeTable
 
 
@@ -410,6 +412,37 @@ class CaseAction(CaseOperation):
     def perform(self, form):
         self.case.add_action(**form.cleaned_data)
         return redirect(self.case)
+
+
+class CaseCorrespondence(CaseScope, FormPageMixin, FormView):
+    form_class = CorrespondenceForm
+    template_name = "pages/correspondence.html"
+    page_heading = "Correspondence"
+    submit_label = "Preview draft"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            case=self.case, has_eligible=eligible_matches(self.case).exists(), **kwargs,
+        )
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs() | {"case": self.case}
+        if self.request.method == "GET":
+            original = self.case.events.filter(event_type=Event.Type.REQUEST).order_by("occurred_at").first()
+            if original:
+                kwargs["initial"] = {"request_date": original.occurred_at.date()}
+        return kwargs
+
+    def form_valid(self, form):
+        try:
+            subject, body = render_draft(
+                self.case, form.cleaned_data["matches"],
+                kind=form.cleaned_data["kind"], request_date=form.cleaned_data["request_date"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        return self.render_to_response(self.get_context_data(form=form, subject=subject, body=body))
 
 
 class CaseResolution(CaseDetail):

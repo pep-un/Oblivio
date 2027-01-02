@@ -1,0 +1,11 @@
+{% autoescape off %}Hello,
+
+We request the erasure of the personal data listed below, in connection with case "{{ case_title }}".
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+This request is made in the context of data protection law, including Article 17 GDPR where applicable. Please confirm the erasure of this data and inform us of the actions taken.
+
+Regards,
+{{ profile_name }}
+{% endautoescape %}

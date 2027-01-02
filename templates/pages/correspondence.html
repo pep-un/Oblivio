@@ -1,0 +1,30 @@
+{% extends "main.html" %}
+{% block title %}Correspondence - {{ case.title }}{% endblock %}
+{% block spacing %}py-5{% endblock %}
+{% block panel %} bg-body border rounded-3 p-4 p-md-5{% endblock %}
+{% block content %}
+{% load django_bootstrap5 %}
+<h1 class="h3 mb-3">Correspondence</h1>
+<p class="text-break text-secondary">Case “{{ case.title }}”. Generate a plain-text draft to copy into your own mail client. Nothing is sent, stored or added to the timeline.</p>
+{% if subject %}
+  <div class="alert alert-info" role="status">Draft preview. Adapt the text and the recipient yourself; no message is sent and no event is recorded.</div>
+  <div class="mb-3">
+    <label class="form-label fw-semibold" for="draft-subject">Subject</label>
+    <textarea class="form-control text-break" id="draft-subject" rows="1" readonly>{{ subject }}</textarea>
+  </div>
+  <div class="mb-4">
+    <label class="form-label fw-semibold" for="draft-body">Body</label>
+    <textarea class="form-control text-break" id="draft-body" rows="16" readonly>{{ body }}</textarea>
+  </div>
+{% elif not has_eligible %}
+  <div class="alert alert-warning" role="status">This case has no confirmed positive match. Attach matches and confirm them positive before generating a draft.</div>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {% bootstrap_form form layout="horizontal" %}
+  <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+    <a class="btn btn-outline-secondary oblivio-action" href="{{ view.cancel_url }}">Cancel</a>
+    <button class="btn btn-primary oblivio-action" type="submit">{{ view.submit_label }}</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,6 +1,7 @@
 from django import forms
 from django.core.paginator import Paginator
 
+from .correspondence import eligible_matches
 from .models import Case, Event, Match, ProfileAttribute, Resource
 
 ProfileAttributeForm = forms.modelform_factory(
@@ -168,6 +169,34 @@ class CaseForm(RevisionForm, forms.ModelForm):
                 selected.append(initial.pk)
             self.initial["matches"] = selected
             self.initial["revision"] = self.instance.selection_revision(rows)
+
+
+class CorrespondenceMatchChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        # Drafts disclose URLs and data types only, never attribute values.
+        return f"#{obj.pk} · {obj.resource.url} · {obj.attribute.get_kind_display()}"
+
+
+class CorrespondenceForm(forms.Form):
+    kind = forms.ChoiceField(
+        label="Template",
+        choices=[("request", "Erasure request"), ("reminder", "Reminder")],
+        widget=forms.RadioSelect,
+    )
+    matches = CorrespondenceMatchChoiceField(
+        queryset=Match.objects.none(), widget=forms.CheckboxSelectMultiple,
+        label="Confirmed positive matches",
+        help_text="Only confirmed positive matches of this case can be included.",
+    )
+    request_date = forms.DateField(
+        required=False, widget=forms.DateInput(attrs={"type": "date"}),
+        help_text="Date of the original request, used in reminders. Leave blank to keep the placeholder.",
+    )
+
+    def __init__(self, *args, case, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.case = case
+        self.fields["matches"].queryset = eligible_matches(case)
 
 
 class CaseActionForm(forms.Form):

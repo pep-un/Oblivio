@@ -11,6 +11,7 @@ urlpatterns = [
     path("cases/<int:pk>/edit/", views.CaseEdit.as_view(), name="case-edit"),
     path("cases/<int:pk>/delete/", views.CaseDelete.as_view(), name="case-delete"),
     path("cases/<int:pk>/events/", views.CaseAction.as_view(), name="case-event"),
+    path("cases/<int:pk>/correspondence/", views.CaseCorrespondence.as_view(), name="case-correspondence"),
     path("cases/<int:pk>/resolution/", views.CaseResolution.as_view(), name="case-resolution"),
     path("", views.FoundationView.as_view(), name="foundation"),
     path("matches/", views.MatchListView.as_view(), name="match-list"),
