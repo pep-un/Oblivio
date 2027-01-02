@@ -2,67 +2,43 @@ import re
 from html import unescape
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import Client, TestCase
+from django.test import Client
 from django.urls import reverse
-from django.utils import timezone
 from django.views.generic import DeleteView, UpdateView
 
 from oblivio.models import Match, Profile, ProfileAttribute, Resource
-from oblivio.services import delete_match, resource_revision, update_match_resolution
+
+from .helpers import InventoryTests, reviewed, route
 
 
-class MatchManagementTests(TestCase):
+class MatchManagementTests(InventoryTests):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="management-owner")
-        cls.other = User.objects.create_user(username="management-other")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Owner")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Other")
-        cls.email = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="email", value="personal@example.invalid"
-        )
-        cls.phone = ProfileAttribute.objects.create(profile=cls.profile, kind="phone", value="0123456789")
-        cls.alias = ProfileAttribute.objects.create(profile=cls.profile, kind="alias", value="Alias")
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="email", value="foreign-private@example.invalid"
-        )
-        cls.resource = Resource.objects.create(profile=cls.profile, url="https://own.example/")
-        cls.other_resource = Resource.objects.create(profile=cls.profile, url="https://other.example/")
-        cls.foreign_resource = Resource.objects.create(profile=cls.foreign, url="https://foreign.example/")
-        now = timezone.now()
-        cls.positive = Match.objects.create(
-            resource=cls.resource, attribute=cls.email,
-            validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE,
-            validation_at=now, notes="Original note",
-        )
-        cls.negative = Match.objects.create(
-            resource=cls.resource, attribute=cls.phone,
-            validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE, validation_at=now,
-        )
-        cls.discovered = Match.objects.create(resource=cls.resource, attribute=cls.alias)
-        cls.removed = Match.objects.create(
-            resource=cls.other_resource, attribute=cls.email,
-            validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE,
-            validation_at=now, resolved_at=now, notes="Prior removal note",
-        )
-        cls.foreign_match = Match.objects.create(
-            resource=cls.foreign_resource, attribute=cls.foreign_attribute,
-            validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE, validation_at=now,
-        )
+        super().setUpTestData()
+        cls.email = cls.profile.attributes.create(kind="email", value="personal@example.invalid")
+        cls.phone = cls.profile.attributes.create(kind="phone", value="0123456789")
+        cls.alias = cls.profile.attributes.create(kind="alias", value="Alias")
+        cls.resource = cls.profile.resources.create(url="https://own.example/")
+        cls.other_resource = cls.profile.resources.create(url="https://other.example/")
+        cls.positive = reviewed(cls.resource, cls.email, notes="Original note")
+        cls.negative = reviewed(cls.resource, cls.phone, positive=False)
+        cls.discovered = cls.resource.matches.create(attribute=cls.alias)
+        cls.removed = reviewed(cls.other_resource, cls.email, removed=True, notes="Prior removal note")
 
     def setUp(self):
-        self.client.force_login(self.user)
-        self.list_url = reverse("oblivio:match-list")
+        super().setUp()
+        self.list_url = route("match-list")
+
+    def at_url(self, url):
+        return self.profile.resources.create(url=url).matches.create(attribute=self.email)
 
     def action_url(self, match, action):
-        return reverse(f"oblivio:match-{action}", args=[match.pk])
+        return route(f"match-{action}", match.pk)
 
     def revision(self, match):
         match.refresh_from_db()
-        return resource_revision(match.resource, [match])
+        return match.revision
 
     def resolution_payload(self, match, action="remove", note="Reviewed manually", **overrides):
         return {"revision": self.revision(match), "action": action, "note": note, **overrides}
@@ -78,8 +54,7 @@ class MatchManagementTests(TestCase):
         self.assertTemplateUsed(response, "widgets/filters.html")
         self.assertContains(response, "2<span class=\"visually-hidden\"> active filters")
         self.assertContains(response, 'href="/matches/">Clear</a>')
-        self.assertNotContains(response, "personal@example.invalid")
-        self.assertNotContains(response, "foreign-private@example.invalid")
+        self.assertHides(response, "personal@example.invalid", self.foreign_attribute.value)
         ids, response = self.filtered_ids(
             kind="email", validation_status="confirmed_positive", removal="removed"
         )
@@ -89,42 +64,26 @@ class MatchManagementTests(TestCase):
         self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk, self.removed.pk})
 
     def test_plain_text_url_and_site_filters_combine_and_count(self):
-        url_match = Match.objects.create(
-            resource=Resource.objects.create(
-                profile=self.profile, url="https://News.Example/path/OWN.example?search=ALPHA"
-            ), attribute=self.email,
-        )
+        url_match = self.at_url("https://News.Example/path/OWN.example?search=ALPHA")
         ids, response = self.filtered_ids(url="  alpha  ")
         self.assertEqual(ids, {url_match.pk})
-        self.assertContains(response, 'name="url"')
-        self.assertContains(response, 'name="site"')
-        self.assertContains(response, '1<span class="visually-hidden"> active filter')
-        ids, _ = self.filtered_ids(url="OWN.EXAMPLE")
-        self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk, url_match.pk})
-        ids, _ = self.filtered_ids(site="OWN.EXAMPLE")
-        self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk})
+        self.assertShows(response, 'name="url"', 'name="site"',
+            '1<span class="visually-hidden"> active filter')
+        own = {self.positive.pk, self.negative.pk, self.discovered.pk}
+        self.assertEqual(self.filtered_ids(url="OWN.EXAMPLE")[0], own | {url_match.pk})
+        self.assertEqual(self.filtered_ids(site="OWN.EXAMPLE")[0], own)
         ids, response = self.filtered_ids(url="alpha", site="NEWS", kind="email")
         self.assertEqual(ids, {url_match.pk})
         self.assertContains(response, '3<span class="visually-hidden"> active filters')
         ids, response = self.filtered_ids(url="  ", site="  ")
         self.assertEqual(len(ids), 5)
         self.assertNotContains(response, 'active filter')
-        ids, _ = self.filtered_ids(site="FOREIGN")
-        self.assertFalse(ids)
-        ids, _ = self.filtered_ids(url="FOREIGN")
-        self.assertFalse(ids)
+        for field in ("site", "url"):
+            self.assertFalse(self.filtered_ids(**{field: "FOREIGN"})[0])
 
     def test_site_is_literal_hostname_only_including_ipv6(self):
-        special = Match.objects.create(
-            resource=Resource.objects.create(
-                profile=self.profile, url="https://news.example:8443/path?query=own.example"
-            ), attribute=self.email,
-        )
-        ipv6 = Match.objects.create(
-            resource=Resource.objects.create(
-                profile=self.profile, url="http://[2001:DB8::1]:9090/"
-            ), attribute=self.email,
-        )
+        special = self.at_url("https://news.example:8443/path?query=own.example")
+        ipv6 = self.at_url("http://[2001:DB8::1]:9090/")
         for query, expected in (
             ("NEWS.EX", {special.pk}), ("8443", set()), ("path", set()),
             ("news.example:8443", set()), ("news.example/path", set()),
@@ -134,10 +93,8 @@ class MatchManagementTests(TestCase):
             with self.subTest(query=query):
                 ids, _ = self.filtered_ids(site=query)
                 self.assertEqual(ids, expected)
-        ids, _ = self.filtered_ids(url="8443")
-        self.assertEqual(ids, {special.pk})
-        ids, _ = self.filtered_ids(url="%")
-        self.assertFalse(ids)
+        self.assertEqual(self.filtered_ids(url="8443")[0], {special.pk})
+        self.assertFalse(self.filtered_ids(url="%")[0])
 
     def test_removal_filters_distinguish_negative_discovered_and_positive(self):
         for state, expected in (
@@ -156,13 +113,13 @@ class MatchManagementTests(TestCase):
         for data in ({"kind": "bogus"}, {"validation_status": "removed"}, {"removal": "bogus"}):
             ids, response = self.filtered_ids(**data)
             self.assertFalse(ids)
-            self.assertTrue(response.context["match_filter"].form.errors)
+            self.assertTrue(response.context["filter"].form.errors)
             self.assertContains(response, 'class="dropdown filter-dropdown d-inline-block" open')
             self.assertContains(response, "No matches match these filters.")
 
     def test_pagination_preserves_active_filter_and_excludes_foreign_matches(self):
         Match.objects.bulk_create([
-            Match(resource=Resource.objects.create(profile=self.profile, url=f"https://own.example/{i}"),
+            Match(resource=self.profile.resources.create(url=f"https://own.example/{i}"),
                   attribute=self.email, validation_status=Match.ValidationStatus.DISCOVERED)
             for i in range(28)
         ])
@@ -186,11 +143,14 @@ class MatchManagementTests(TestCase):
         self.assertContains(response, 'title="Reopen"', count=1)
         self.assertContains(response, self.action_url(self.negative, "delete"))
         detail = self.client.get(self.action_url(self.positive, "detail"))
-        self.assertContains(detail, "Mark removed")
-        self.assertContains(detail, "Delete match")
+        self.assertShows(detail, "Mark removed", "Delete match")
         for match in (self.negative, self.discovered, self.removed):
             detail = self.client.get(self.action_url(match, "detail"))
-            self.assertContains(detail, '<button type="button" class="btn btn-outline-primary oblivio-action" disabled><span class="bi bi-check-circle" aria-hidden="true"></span> Mark removed</button>', html=True)
+            self.assertContains(detail, 'disabled>Mark removed</button>')
+            if match.is_resolved:
+                self.assertContains(detail, self.action_url(match, "resolution"))
+            else:
+                self.assertNotContains(detail, self.action_url(match, "resolution"))
         self.assertContains(self.client.get(self.action_url(self.removed, "detail")), "Reopen")
 
     def test_quick_validation_forms_confirm_directly_and_preserve_filters(self):
@@ -243,8 +203,7 @@ class MatchManagementTests(TestCase):
             {"revision": revision, "validation_status": "unknown"},
         ):
             response = self.client.post(url, data, follow=True)
-            self.assertContains(response, "Invalid validation request")
-            self.assertContains(response, 'class="alert alert-danger"')
+            self.assertShows(response, "Invalid validation request", 'class="alert alert-danger"')
         Match.objects.filter(pk=self.discovered.pk).update(notes="Concurrent edit")
         response = self.client.post(url, {"revision": revision, "validation_status": "confirmed_positive"}, follow=True)
         self.assertContains(response, "Reload the page")
@@ -283,8 +242,7 @@ class MatchManagementTests(TestCase):
         response = self.client.get(url)
         self.assertIsInstance(response.context["view"], UpdateView)
         self.assertTemplateUsed(response, "widgets/form.html")
-        self.assertContains(response, "Mark match removed")
-        self.assertContains(response, 'name="note"')
+        self.assertShows(response, "Mark match removed", 'name="note"')
         self.positive.refresh_from_db()
         self.assertIsNone(self.positive.resolved_at)
         original_validation = self.positive.validation_at
@@ -321,8 +279,8 @@ class MatchManagementTests(TestCase):
                 self.action_url(match, "resolution"), self.resolution_payload(match)
             ).status_code, 404)
             with self.assertRaises(ValidationError):
-                update_match_resolution(
-                    profile=self.profile, match_id=match.pk, revision=self.revision(match),
+                match.update_resolution(
+                    profile=self.profile, revision=self.revision(match),
                     action="remove", note="Cannot remove",
                 )
         url = self.action_url(self.positive, "resolution")
@@ -341,8 +299,7 @@ class MatchManagementTests(TestCase):
         url = self.action_url(self.positive, "delete")
         response = self.client.get(url)
         self.assertIsInstance(response.context["view"], DeleteView)
-        self.assertContains(response, "permanently deleted")
-        self.assertContains(response, 'name="revision"')
+        self.assertShows(response, "permanently deleted", 'name="revision"')
         self.assertTrue(Match.objects.filter(pk=self.positive.pk).exists())
         self.assertEqual(self.client.post(url, {}).status_code, 200)
         self.assertTrue(Match.objects.filter(pk=self.positive.pk).exists())
@@ -383,10 +340,10 @@ class MatchManagementTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 404)
                 self.assertEqual(self.client.post(url, self.resolution_payload(match)).status_code, 404)
         with self.assertRaises(ValidationError):
-            delete_match(profile=self.profile, match_id=self.foreign_match.pk, revision=self.revision(self.foreign_match))
+            self.foreign_match.delete_reviewed(profile=self.profile, revision=self.revision(self.foreign_match))
         with self.assertRaises(ValidationError):
-            update_match_resolution(
-                profile=self.profile, match_id=self.foreign_match.pk, revision=self.revision(self.foreign_match),
+            self.foreign_match.update_resolution(
+                profile=self.profile, revision=self.revision(self.foreign_match),
                 action="remove", note="Forbidden",
             )
         client = Client(enforce_csrf_checks=True)

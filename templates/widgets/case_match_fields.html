@@ -1,0 +1,12 @@
+{% load django_bootstrap5 %}
+{% if form.match_page.has_other_pages %}
+  <p>Save before selecting another page. Only the matches on this page change; other matches remain attached.</p>
+  {% bootstrap_pagination form.match_page %}
+{% endif %}
+<fieldset class="row mb-3">
+  <legend class="col-sm-4 col-form-label">Matches</legend>
+  <div class="col-sm-8 pt-2 text-break">
+    <p class="small text-secondary">Uncheck a match to detach it without deleting it.</p>
+    {% bootstrap_field form.matches show_label="skip" wrapper_class="mb-0" %}
+  </div>
+</fieldset>

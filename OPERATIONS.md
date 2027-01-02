@@ -102,3 +102,17 @@ python manage.py test
 - Record actual results and outstanding checks in the review. Do not tag or publish a release before approval.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [BACKLOG.md](BACKLOG.md), [RELEASE_NOTES.md](RELEASE_NOTES.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Upgrading through migration 0006_attribute_digest
+
+Back up SQLite before migrating. Migration 0006 preserves the original attribute values and indexes a SHA-256 digest of the normalized value per profile and type. Treat these deterministic digests as private data. If a blank or equivalent attribute is detected, the migration rolls back and reports its ID. Review the affected records and their linked history on the previous release, resolve the conflict without discarding history, then retry. No automatic merging or deletion occurs.
+
+### Upgrading through migration 0007_case_match_case_event_and_more
+
+After making a verified backup and applying 0006_attribute_digest, apply 0007
+with `python manage.py migrate --noinput`. Existing matches, notes and
+validation/removal states remain unchanged; their new case reference is null.
+Reversing 0007 deletes cases, membership and all case events (including private
+comments). Do not reverse it on a live database without a verified backup.
+Check the Cases list, attaching/detaching, resolution/reopening and timeline on
+a disposable copy before upgrading a database containing real personal data.

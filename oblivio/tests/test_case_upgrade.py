@@ -32,3 +32,5 @@ class CaseUpgradeTests(TransactionTestCase):
         self.assertEqual(restored.notes, "keep")
         self.assertEqual(restored.attribute_id, attribute.pk)
         self.assertEqual(restored.resource_id, resource.pk)
+        self.assertEqual(restored.attribute.value, "sample")
+        self.assertEqual(len(restored.attribute.value_digest), 64)

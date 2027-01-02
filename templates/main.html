@@ -1,10 +1,10 @@
-{% load static %}
+{% load static django_bootstrap5 %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if page_title %}{{ page_title }} | {% endif %}Oblivio</title>
+  <title>{% block title %}{{ page_title }}{% endblock %} | Oblivio</title>
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
   <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
   <link href="{% static 'oblivio.css' %}" rel="stylesheet">
@@ -47,10 +47,12 @@
       </nav>
     </header>
   {% endif %}
-  <main class="container-fluid col-12 col-lg-10 mx-auto {% if page_compact %}py-4{% else %}py-5{% endif %}">
-    <article class="w-100{% if not page_wide %} bg-body border rounded-3 p-4 p-md-5{% endif %}">
-      {% if messages %}{% for message in messages %}<div class="alert {% if message.level == DEFAULT_MESSAGE_LEVELS.ERROR %}alert-danger{% else %}alert-success{% endif %}" role="status">{{ message }}</div>{% endfor %}{% endif %}
-      {% include content_template %}
+  <main class="container-fluid col-12 col-lg-10 mx-auto {% block spacing %}py-4{% endblock %}">
+    <article class="w-100{% block panel %}{% endblock %}">
+      {% for message in messages %}
+        <div class="alert alert-{{ message|bootstrap_message_alert_type }}" role="status">{{ message }}</div>
+      {% endfor %}
+      {% block content %}{% if content_template %}{% include content_template %}{% endif %}{% endblock %}
       {% if source_url %}
         <footer class="mt-4">
           <a href="{{ source_url }}" rel="noopener noreferrer">Corresponding source code</a>

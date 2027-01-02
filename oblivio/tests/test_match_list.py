@@ -2,66 +2,51 @@ from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
-from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
-from django_tables2 import SingleTableView
+from django_filters.views import FilterView
 
-from oblivio.models import Match, Profile, ProfileAttribute, Resource
+from oblivio.models import Match, Profile
+
+from .helpers import InventoryTests, route
 
 
-class MatchListTests(TestCase):
+class MatchListTests(InventoryTests):
     @classmethod
     def setUpTestData(cls):
-        User = get_user_model()
-        cls.user = User.objects.create_user(username="inventory-test")
-        cls.other = User.objects.create_user(username="inventory-foreign")
-        cls.profile = Profile.objects.create(owner=cls.user, display_name="Inventory")
-        cls.foreign = Profile.objects.create(owner=cls.other, display_name="Foreign")
-        cls.attribute = ProfileAttribute.objects.create(
-            profile=cls.profile, kind="email", value="private@example.invalid",
-            label="Confidential label",
+        super().setUpTestData()
+        cls.attribute = cls.profile.attributes.create(
+            kind="email", value="private@example.invalid", label="Confidential label"
         )
-        cls.foreign_attribute = ProfileAttribute.objects.create(
-            profile=cls.foreign, kind="alias", value="Foreign private value"
-        )
-        cls.foreign_resource = Resource.objects.create(
-            profile=cls.foreign, url="https://foreign.example/"
-        )
-        Match.objects.create(resource=cls.foreign_resource, attribute=cls.foreign_attribute)
 
     def setUp(self):
-        self.client.force_login(self.user)
-        self.url = reverse("oblivio:match-list")
+        super().setUp()
+        self.url = route("match-list")
 
     def create_match(self, url, **kwargs):
-        resource = Resource.objects.create(profile=self.profile, url=url)
+        resource = self.profile.resources.create(url=url)
         return Match.objects.create(resource=resource, attribute=self.attribute, **kwargs)
 
     def test_list_reuses_main_and_table_widgets_and_shows_empty_state(self):
         response = self.client.get(self.url)
-        self.assertIsInstance(response.context["view"], SingleTableView)
+        self.assertIsInstance(response.context["view"], FilterView)
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/matches.html")
         self.assertTemplateUsed(response, "widgets/table.html")
-        self.assertContains(response, "No matches yet.")
-        self.assertContains(response, reverse("oblivio:match-create"))
-        self.assertContains(response, "Add matches")
+        self.assertShows(response, "No matches yet.", route("match-create"), "Add matches")
         self.assertNotContains(response, "foreign.example")
-        self.assertRedirects(self.client.get(reverse("oblivio:foundation")), self.url)
+        self.assertRedirects(self.client.get(route("foundation")), self.url)
 
     def test_list_exposes_only_columns_in_current_profile_and_escapes_urls(self):
         self.create_match("https://own.example/<script>synthetic</script>", notes="Private note")
         # An inconsistent record cannot expose a foreign attribute or resource;
         # direct database writes do not run Django model validation.
-        own_resource = Resource.objects.create(profile=self.profile, url="https://unsafe.example/")
+        own_resource = self.profile.resources.create(url="https://unsafe.example/")
         Match.objects.create(resource=self.foreign_resource, attribute=self.attribute)
         Match.objects.create(resource=own_resource, attribute=self.foreign_attribute)
         response = self.client.get(self.url, {"profile": self.foreign.pk, "owner": self.other.pk})
-        self.assertContains(response, "https://own.example/&lt;script&gt;synthetic&lt;/script&gt;")
-        self.assertContains(response, "own.example")
-        self.assertContains(response, "Email")
-        self.assertContains(response, "Discovered")
+        self.assertShows(response, "https://own.example/&lt;script&gt;synthetic&lt;/script&gt;",
+            "own.example", "Email", "Discovered")
         for sensitive in (
             "foreign.example", "unsafe.example", "Foreign private value",
             "private@example.invalid", "Confidential label", "Private note",
@@ -122,8 +107,7 @@ class MatchListTests(TestCase):
         self.assertRedirects(self.client.get(self.url), reverse("login") + "?next=" + self.url)
         self.client.force_login(get_user_model().objects.create_user(username="no-inventory-profile"))
         response = self.client.get(self.url)
-        self.assertContains(response, "Create your profile to start recording exposures.")
-        self.assertContains(response, reverse("oblivio:profile"))
+        self.assertShows(response, "Create your profile to start recording exposures.", route("profile"))
         self.assertNotContains(response, "foreign.example")
 
     def test_ambiguous_profile_fails_closed(self):
@@ -135,5 +119,5 @@ class MatchListTests(TestCase):
         self.assertEqual(Match.objects.count(), 1)
 
     def test_cancel_creation_returns_to_list(self):
-        response = self.client.get(reverse("oblivio:match-create"))
+        response = self.client.get(route("match-create"))
         self.assertContains(response, f'href="{self.url}">Cancel</a>', html=False)

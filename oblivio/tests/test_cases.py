@@ -5,9 +5,9 @@ from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from oblivio.case_services import add_action, change_resolution, save_case
 from oblivio.models import Case, Event, Match, Profile, User
-from oblivio.services import confirm_discovered_match, resource_revision, update_match_resolution
+
+from .helpers import editor_payload, route
 
 
 class CaseTests(TestCase):
@@ -28,17 +28,18 @@ class CaseTests(TestCase):
         )
 
     def save(self, matches, case=None):
-        return save_case(
-            profile=self.profile, case_id=case.pk if case else None, matches=matches,
-            title="Erasure", description="", revision=case.updated_at.isoformat() if case else "",
-        )
+        case = case or Case(profile=self.profile)
+        rows = list(case.available_matches())
+        case.edit(title="Erasure", description="", matches=matches,
+                  visible={row.pk for row in rows}, revision=case.selection_revision(rows))
+        return case
 
     def resolve(self):
-        change_resolution(profile=self.profile, case_id=self.case.pk, action="resolve")
+        self.case.change_resolution("resolve")
         self.case.refresh_from_db()
 
     def test_create_edit_and_delete(self):
-        response = self.client.post("/cases/new/", {"title": "Empty"})
+        response = self.client.post("/cases/new/", {"title": "Empty", "revision": self.client.get("/cases/new/").context["form"].initial["revision"]})
         empty = Case.objects.get(title="Empty")
         self.assertRedirects(response, f"/cases/{empty.pk}/")
         self.assertFalse(empty.can_resolve())
@@ -46,7 +47,7 @@ class CaseTests(TestCase):
         self.assertContains(self.client.get(self.url + "edit/"), "checked")
         other = self.make_match("other")
         form = dict(title="Group", matches=[self.match.pk, other.pk],
-                    revision=self.case.updated_at.isoformat())
+                    revision=self.client.get(self.url + "edit/").context["form"].initial["revision"])
         self.assertRedirects(self.client.post(self.url + "edit/", form), self.url)
         self.assertEqual(self.case.matches.count(), 2)
         self.assertContains(self.client.post(self.url + "edit/", form), "Reload")
@@ -73,9 +74,7 @@ class CaseTests(TestCase):
         self.assertIsNone(self.case.resolved_at)
         self.assertFalse(self.case.can_resolve())
         new.refresh_from_db()
-        confirm_discovered_match(profile=self.profile, match_id=new.pk,
-                                 revision=resource_revision(self.resource, [new]),
-                                 status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
+        new.confirm(profile=self.profile, revision=new.revision, status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
         self.assertEqual(self.case.events.first().event_type, Event.Type.VALIDATION)
         self.assertTrue(self.case.can_resolve())
 
@@ -85,8 +84,7 @@ class CaseTests(TestCase):
         count = Event.objects.count()
         for match in (unrelated, self.match):
             match.refresh_from_db()
-            update_match_resolution(profile=self.profile, match_id=match.pk, action="reopen",
-                                    note="private note", revision=resource_revision(self.resource, [match]))
+            match.update_resolution(profile=self.profile, action="reopen", note="private note", revision=match.revision)
             if match == unrelated:
                 self.assertEqual(Event.objects.count(), count)
         self.case.refresh_from_db()
@@ -122,7 +120,7 @@ class CaseTests(TestCase):
     def test_scope_and_csrf(self):
         foreign = Profile.objects.create(owner=User.objects.create(username="other"), display_name="Other")
         with self.assertRaises(ValidationError):
-            add_action(profile=foreign, case_id=self.case.pk, event_type="other")
+            Case(pk=self.case.pk, profile=foreign).add_action(event_type="other")
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.user)
         self.assertEqual(client.post(self.url + "events/", {"event_type": "other"}).status_code, 403)
@@ -131,13 +129,15 @@ class CaseTests(TestCase):
             self.assertEqual(self.client.post(self.url + path, {"event_type": "other"}).status_code,
                              404 if path else 405)
         self.assertEqual(self.client.get(self.url).status_code, 404)
-        self.client.post("/cases/new/", {"matches": [self.match.pk], "title": "Forged"})
+        self.client.post("/cases/new/", {"matches": [self.match.pk], "title": "Forged",
+            "revision": self.client.get("/cases/new/").context["form"].initial["revision"]})
         self.assertFalse(foreign.cases.exists())
 
     def test_event_failure_rolls_back(self):
-        with patch("oblivio.case_services._automatic", side_effect=IntegrityError):
+        with patch.object(Case, "record", side_effect=IntegrityError):
             with self.assertRaises(IntegrityError):
                 self.resolve()
+            self.case.refresh_from_db()
             with self.assertRaises(IntegrityError):
                 self.save([], self.case)
         self.case.refresh_from_db()
@@ -163,3 +163,101 @@ class CaseTests(TestCase):
         with self.assertRaises(ValidationError):
             self.resolve()
         self.assertEqual(self.profile.cases.count(), 1)
+
+    def test_resource_edit_changes_case_history_atomically(self):
+        self.resolve()
+        unrelated = self.make_match("outside")
+        editor = route("resource-edit", self.resource.pk)
+        payload = editor_payload(self.client.get(editor).context["form"])
+        payload["url"] = "https://new.example/"
+        self.assertRedirects(self.client.post(editor, payload), editor)
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.resolved_at)
+        self.assertEqual(list(self.case.events.values_list("event_type", flat=True))[:3],
+                         [Event.Type.REOPENED, Event.Type.REOPENED_MATCH, Event.Type.VALIDATION])
+        self.assertFalse(self.case.events.filter(metadata__match_id=unrelated.pk).exists())
+        self.assertFalse(self.case.events.filter(metadata__status="https://new.example/").exists())
+
+    def test_resource_edit_removal_reopens_case_and_keeps_other_matches(self):
+        negative = self.make_match("negative", Match.ValidationStatus.CONFIRMED_NEGATIVE)
+        self.case = self.save([self.match, negative], self.case)
+        self.resolve()
+        editor = route("resource-edit", self.resource.pk)
+        payload = editor_payload(self.client.get(editor).context["form"])
+        payload["attributes"] = [negative.attribute_id]
+        payload["confirm_removals"] = "on"
+        self.assertRedirects(self.client.post(editor, payload), editor)
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.resolved_at)
+        self.assertEqual(list(self.case.matches.values_list("pk", flat=True)), [negative.pk])
+        self.assertEqual(list(self.case.events.values_list("event_type", flat=True))[:2],
+                         [Event.Type.REOPENED, Event.Type.DETACHED])
+
+    def test_match_delete_rolls_back_if_event_fails(self):
+        self.resolve()
+        self.match.refresh_from_db()
+        with patch.object(Case, "record", side_effect=IntegrityError):
+            with self.assertRaises(IntegrityError):
+                self.match.delete_reviewed(profile=self.profile, revision=self.match.revision)
+        self.match.refresh_from_db()
+        self.case.refresh_from_db()
+        self.assertTrue(self.case.resolved_at)
+        self.assertEqual(self.match.case_id, self.case.pk)
+        self.match.delete_reviewed(profile=self.profile, revision=self.match.revision)
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.resolved_at)
+        self.assertEqual(self.case.events.first().event_type, Event.Type.REOPENED)
+
+    def test_resource_and_user_cascades(self):
+        self.resolve()
+        self.resource.delete()
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.resolved_at)
+        self.assertEqual(self.case.events.first().event_type, Event.Type.REOPENED)
+        self.user.delete()
+        self.assertFalse(Case.objects.exists())
+        self.assertFalse(Event.objects.exists())
+
+    def test_paginated_membership_preserves_off_page_matches(self):
+        other = [self.make_match(f"new-{i}") for i in range(100)]
+        last = other[-1]
+        edit = self.url + "edit/"
+        page_two = self.client.get(edit + "?page=2")
+        self.assertEqual(len(page_two.context["form"].visible), 1)
+        revision = page_two.context["form"].initial["revision"]
+        self.assertRedirects(self.client.post(edit + "?page=2", {
+            "title": "Erasure", "matches": [last.pk], "revision": revision,
+        }), self.url)
+        self.assertEqual(self.case.matches.count(), 2)
+        first = self.client.get(edit)
+        self.assertEqual(len(first.context["form"].visible), 100)
+        payload = {"title": "Erasure", "revision": first.context["form"].initial["revision"]}
+        self.assertContains(self.client.post(edit, {**payload, "matches": [last.pk]}), "valid choice")
+        self.assertRedirects(self.client.post(edit, payload), self.url)
+        self.assertEqual(list(self.case.matches.values_list("pk", flat=True)), [last.pk])
+
+    def test_stale_selection_rejected_after_match_loss(self):
+        edit = self.url + "edit/"
+        revision = self.client.get(edit).context["form"].initial["revision"]
+        self.match.delete()
+        self.assertContains(self.client.post(edit, {"title": "Stale", "revision": revision}), "Reload")
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.title, "Erasure")
+
+    def test_no_event_for_note_only_edit(self):
+        count = self.case.events.count()
+        editor = route("resource-edit", self.resource.pk)
+        payload = editor_payload(self.client.get(editor).context["form"])
+        payload["matches-0-notes"] = "A private note"
+        self.assertRedirects(self.client.post(editor, payload), editor)
+        self.assertEqual(self.case.events.count(), count)
+
+    def test_timeline_paginates_and_rejects_future_action(self):
+        now = timezone.now()
+        for i in range(31):
+            self.case.add_action(event_type=Event.Type.COMMENT, occurred_at=now, comment=f"Entry {i}")
+        self.assertEqual(len(self.client.get(self.url).context["events"]), 30)
+        self.assertEqual(self.client.get(self.url).context["events"][0].comment, "Entry 30")
+        self.assertEqual(self.client.get(self.url + "?page=2").context["events"][0].comment, "Entry 0")
+        with self.assertRaises(ValidationError):
+            self.case.add_action(event_type=Event.Type.OTHER, occurred_at=now + timezone.timedelta(days=1))

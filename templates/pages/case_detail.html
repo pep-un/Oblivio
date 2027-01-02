@@ -1,3 +1,6 @@
+{% extends "main.html" %}
+{% block title %}{{ case.title }}{% endblock %}
+{% block content %}
 <h1 class="h3 text-break">{{ case.title }} <span class="badge text-bg-secondary">{{ case.status }}</span></h1>
 <div class="text-break">{{ case.description|linebreaks }}</div>
 {% if error %}<p role="alert" class="alert alert-warning">{{ error }}</p>{% endif %}
@@ -27,6 +30,8 @@
     <li class="list-group-item text-secondary">Edit this case to attach matches.</li>
   {% endfor %}
 </ul>
+{% if matches.has_previous %}<a href="?matches_page={{ matches.previous_page_number }}&amp;page={{ events.number }}">Previous matches</a>{% endif %}
+{% if matches.has_next %}<a href="?matches_page={{ matches.next_page_number }}&amp;page={{ events.number }}">More matches</a>{% endif %}
 <div class="d-flex flex-wrap align-items-center justify-content-between mt-4 mb-2">
   <h2 class="h5">Timeline</h2>
   <a class="btn btn-outline-primary oblivio-action" href="{% url 'oblivio:case-event' case.pk %}">Record action</a>
@@ -46,5 +51,6 @@
     <li class="ps-3">No activity yet.</li>
   {% endfor %}
 </ol>
-{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Newer entries</a>{% endif %}
-{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Older entries</a>{% endif %}
+{% if events.has_previous %}<a href="?page={{ events.previous_page_number }}&amp;matches_page={{ matches.number }}">Newer entries</a>{% endif %}
+{% if events.has_next %}<a href="?page={{ events.next_page_number }}&amp;matches_page={{ matches.number }}">Older entries</a>{% endif %}
+{% endblock %}

@@ -4,8 +4,10 @@
 
 Cases group matches within a profile and record automatic changes and manual
 actions in an append-only timeline. Back up SQLite before applying migration
-0006. Existing matches remain unassigned. Rolling back this migration loses
-case assignments, cases and all timeline entries.
+0007 (after 0006_attribute_digest). Existing matches remain unassigned. Rolling
+back 0007 loses case assignments, cases and all timeline entries.
+
+Correspondence generation (OB-09) is not part of this change.
 
 ## 0.1 — Exposure inventory (release candidate)
 
