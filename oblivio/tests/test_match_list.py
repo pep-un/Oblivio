@@ -36,7 +36,8 @@ class MatchListTests(InventoryTests):
         self.assertIsInstance(response.context["view"], FilterView)
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/matches.html")
-        self.assertShows(response, "No matches to display.", route("match-create"), "Add matches", "New case")
+        self.assertShows(response, "No matches to display.", route("match-create"), "Add matches")
+        self.assertNotContains(response, "New case")
         self.assertNotContains(response, "foreign.example")
         self.assertRedirects(self.client.get(route("foundation")), self.url)
 
@@ -98,7 +99,7 @@ class MatchListTests(InventoryTests):
         response = self.client.get(self.url, {"validation_status": "review"})
         self.assertEqual(self.match_ids(response), [discovered.pk])
         self.assertContains(response, 'value="review" selected')
-        self.assertContains(response, '<details class="dropdown filter-dropdown d-inline-block" open>')
+        self.assertNotContains(response, '<details class="dropdown filter-dropdown d-inline-block" open>')
         self.assertContains(response, 'href="?validation_status=review"')
 
         response = self.client.get(self.url, {"removal": "not_removed"})
@@ -125,6 +126,36 @@ class MatchListTests(InventoryTests):
 
         response = self.client.get(self.url, {"case": "assigned"})
         self.assertEqual(self.match_ids(response), [assigned.pk])
+
+    def test_validation_icons_and_case_information_are_compact_and_scoped_to_resource(self):
+        positive = self.create_match(
+            "https://positive.example/", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE
+        )
+        negative_attribute = self.profile.attributes.create(kind="phone", value="0102030405")
+        negative = Match.objects.create(
+            resource=positive.resource,
+            attribute=negative_attribute,
+            validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE,
+        )
+        case = Case.objects.create(profile=self.profile, title="Erasure")
+        positive.case = case
+        positive.save(update_fields=["case"])
+
+        response = self.client.get(self.url, {"validation_status": "all"})
+        self.assertContains(response, "resource-card")
+        self.assertContains(response, "match-line")
+        self.assertContains(response, "btn btn-sm btn-success")
+        self.assertContains(response, "bi-hand-thumbs-up-fill")
+        self.assertContains(response, "btn btn-sm btn-danger")
+        self.assertContains(response, "bi-hand-thumbs-down-fill")
+        self.assertContains(response, "bi-box-arrow-up-right")
+        self.assertContains(response, 'target="_blank"')
+        self.assertContains(response, case.get_absolute_url())
+        self.assertNotContains(response, "Open case")
+        group = response.context["resource_groups"][0]
+        self.assertEqual(group["cases"], [case])
+        self.assertEqual(group["unassigned_count"], 1)
+        self.assertEqual({positive.pk, negative.pk}, {match.pk for match in group["matches"]})
 
     def test_pagination_is_by_resource_and_ignores_forged_page_size(self):
         matches = [self.create_match(f"https://own.example/{i:02d}/") for i in range(12)]

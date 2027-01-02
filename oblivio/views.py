@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
@@ -113,7 +112,6 @@ class MatchQuerySetMixin(ProfileAccessMixin):
 class MatchListView(MatchQuerySetMixin, FilterView):
     template_name = "pages/matches.html"
     filterset_class = MatchFilter
-    extra_context = {"source_url": lambda: settings.OBLIVIO_SOURCE_URL}
     resources_per_page = 10
 
     def get_filterset_kwargs(self, filterset_class):
@@ -139,6 +137,7 @@ class MatchListView(MatchQuerySetMixin, FilterView):
         groups = []
         for resource in page:
             rows = list(resource.filtered_matches)
+            cases = {row.case_id: row.case for row in rows if row.case_id}
             groups.append({
                 "resource": resource,
                 "matches": rows,
@@ -151,6 +150,9 @@ class MatchListView(MatchQuerySetMixin, FilterView):
                 "negative_count": sum(
                     row.validation_status == Match.ValidationStatus.CONFIRMED_NEGATIVE for row in rows
                 ),
+                "cases": list(cases.values()),
+                "unassigned_count": sum(row.case_id is None for row in rows),
+                "new_case_match": next((row for row in rows if row.case_id is None), None),
             })
         context.update(resource_groups=groups, page=page, match_count=self.object_list.count())
         return context

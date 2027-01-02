@@ -2,50 +2,65 @@
 {% load django_bootstrap5 %}
 {% block title %}Matches{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Matches <span class="badge text-bg-secondary">{{ match_count }}</span></h1>
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<h1 class="h3 mb-2">Matches <span class="badge text-bg-secondary">{{ match_count }}</span></h1>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
   {% url 'oblivio:match-list' as filter_url %}
-  {% include "widgets/filters.html" with filter=filter filter_url=filter_url filter_label="Filter matches" filter_open=filter.form.changed_data only %}
-  <div class="d-flex flex-wrap gap-2 ms-auto">
-    <a class="btn btn-outline-primary" href="{% url 'oblivio:case-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> New case</a>
-    <a class="btn btn-outline-primary" href="{% url 'oblivio:match-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add matches</a>
-  </div>
+  {% include "widgets/filters.html" with filter=filter filter_url=filter_url filter_label="Filter matches" only %}
+  <nav class="d-flex flex-wrap gap-1" aria-label="Quick filters">
+    <a class="btn btn-sm btn-outline-primary" href="{% querystring validation_status='review' removal=None page=None %}">To review</a>
+    <a class="btn btn-sm btn-outline-primary" href="{% querystring removal='not_removed' validation_status=None page=None %}">To erase</a>
+    <a class="btn btn-sm btn-outline-primary" href="{% querystring removal='removed' validation_status=None page=None %}">Removed</a>
+    <a class="btn btn-sm btn-outline-primary" href="{% querystring case='unassigned' page=None %}">No case</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{% querystring validation_status='confirmed_negative' removal=None page=None %}">Confirmed negative</a>
+  </nav>
+  <a class="btn btn-sm btn-outline-primary ms-auto" href="{% url 'oblivio:match-create' %}"><span class="bi bi-plus-lg" aria-hidden="true"></span> Add matches</a>
 </div>
-<nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Quick filters">
-  <a class="btn btn-sm btn-outline-primary" href="{% querystring validation_status='review' removal=None page=None %}">To review</a>
-  <a class="btn btn-sm btn-outline-primary" href="{% querystring removal='not_removed' validation_status=None page=None %}">To erase</a>
-  <a class="btn btn-sm btn-outline-primary" href="{% querystring removal='removed' validation_status=None page=None %}">Removed</a>
-  <a class="btn btn-sm btn-outline-primary" href="{% querystring case='unassigned' page=None %}">No case</a>
-  <a class="btn btn-sm btn-outline-secondary" href="{% querystring validation_status='confirmed_negative' removal=None page=None %}">Confirmed negative</a>
-</nav>
-<p class="small text-secondary">Confirmed negative matches are hidden by default. Use Filters to show them.</p>
+<p class="small text-secondary mb-2">Confirmed negative matches are hidden by default. Use Filters to show them.</p>
 {% if not view.profile %}
   <div class="alert alert-info">Create your profile to start recording exposures. <a class="alert-link" href="{% url 'oblivio:profile' %}">Create profile</a></div>
 {% endif %}
 {% for group in resource_groups %}
-  <details class="card mb-3"{% if forloop.first %} open{% endif %}>
-    <summary class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <span><strong>{{ group.resource.hostname }}</strong> <span class="text-secondary">{{ group.matches|length }} match{{ group.matches|length|pluralize:"es" }}</span></span>
-      <span class="d-flex flex-wrap gap-2">
-        {% if group.review_count %}<span class="badge text-bg-warning">{{ group.review_count }} to review</span>{% endif %}
-        {% if group.positive_count %}<span class="badge text-bg-primary">{{ group.positive_count }} to erase</span>{% endif %}
-        {% if group.removed_count %}<span class="badge text-bg-success">{{ group.removed_count }} removed</span>{% endif %}
-        {% if group.negative_count %}<span class="badge text-bg-secondary">{{ group.negative_count }} negative</span>{% endif %}
-      </span>
-    </summary>
-    <div class="card-body">
-      <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-        <a class="text-break" href="{{ group.resource.url }}" target="_blank" rel="noopener noreferrer">{{ group.resource.url }}</a>
-        <a href="{% url 'oblivio:resource-detail' group.resource.pk %}">Resource details</a>
-        <a href="{% url 'oblivio:resource-edit' group.resource.pk %}">Edit resource</a>
+  <section class="card resource-card mb-2">
+    <div class="card-header py-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <strong>{{ group.resource.hostname }}</strong>
+        <a class="text-break" href="{{ group.resource.url }}" target="_blank" rel="noopener noreferrer">{{ group.resource.url }} <span class="bi bi-box-arrow-up-right" aria-hidden="true"></span></a>
+        <span class="ms-auto text-secondary small">{{ group.matches|length }} match{{ group.matches|length|pluralize:"es" }}</span>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Resource actions">
+          <a class="btn btn-outline-secondary" href="{% url 'oblivio:resource-detail' group.resource.pk %}" title="Resource details" aria-label="View resource details"><span class="bi bi-eye" aria-hidden="true"></span></a>
+          <a class="btn btn-outline-secondary" href="{% url 'oblivio:resource-edit' group.resource.pk %}" title="Edit resource" aria-label="Edit resource"><span class="bi bi-pencil" aria-hidden="true"></span></a>
+        </div>
       </div>
+      <div class="d-flex flex-wrap align-items-center gap-2 small text-secondary mt-1">
+        <span>Created {{ group.resource.created_at|date:"Y-m-d H:i" }}</span>
+        <span>Updated {{ group.resource.updated_at|date:"Y-m-d H:i" }}</span>
+        <span>
+          Cases:
+          {% if group.cases %}
+            {% for case in group.cases %}<a href="{{ case.get_absolute_url }}">#{{ case.pk }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+          {% else %}None{% endif %}
+        </span>
+        {% if group.unassigned_count %}<span>{{ group.unassigned_count }} unassigned</span>{% endif %}
+        {% if group.new_case_match %}<a class="btn btn-sm btn-outline-primary" href="{% url 'oblivio:case-create' %}?match={{ group.new_case_match.pk }}"><span class="bi bi-plus-lg" aria-hidden="true"></span> New case</a>{% endif %}
+      </div>
+    </div>
+    <details class="resource-matches"{% if forloop.first %} open{% endif %}>
+      <summary class="px-3 py-2">
+        <span>Matches</span>
+        <span class="text-secondary small ms-2">
+          {% if group.review_count %}{{ group.review_count }} to review{% endif %}
+          {% if group.positive_count %}{% if group.review_count %} · {% endif %}{{ group.positive_count }} to erase{% endif %}
+          {% if group.removed_count %}{% if group.review_count or group.positive_count %} · {% endif %}{{ group.removed_count }} removed{% endif %}
+          {% if group.negative_count %}{% if group.review_count or group.positive_count or group.removed_count %} · {% endif %}{{ group.negative_count }} negative{% endif %}
+        </span>
+      </summary>
       <div class="list-group list-group-flush">
         {% for match in group.matches %}
           {% include "widgets/match_summary.html" with match=match %}
         {% endfor %}
       </div>
-    </div>
-  </details>
+    </details>
+  </section>
 {% empty %}
   <div class="alert alert-info">
     {% if filter.form.changed_data %}No matches match these filters.{% else %}No matches to display.{% endif %}

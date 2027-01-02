@@ -1,0 +1,7 @@
+{% if record.is_discovered %}
+  {% include "widgets/match_validation.html" with record=record hide_label=True detail_origin=detail_origin %}
+{% elif record.validation_status == "confirmed_positive" %}
+  <a class="btn btn-sm btn-success" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirmed positive" aria-label="Confirmed positive — edit validation"><span class="bi bi-hand-thumbs-up-fill" aria-hidden="true"></span></a>
+{% elif record.validation_status == "confirmed_negative" %}
+  <a class="btn btn-sm btn-danger" href="{% url 'oblivio:match-edit' record.pk %}" title="Confirmed negative" aria-label="Confirmed negative — edit validation"><span class="bi bi-hand-thumbs-down-fill" aria-hidden="true"></span></a>
+{% endif %}

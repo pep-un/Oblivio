@@ -33,6 +33,11 @@ class MatchDetailsTests(InventoryTests):
         self.assertTemplateUsed(response, "widgets/match_summary.html")
         self.assertContains(response, f'href="{self.detail_url}"')
         self.assertContains(response, f'href="{self.edit_url}"')
+        self.assertContains(response, 'aria-label="Match actions"')
+        self.assertContains(response, 'title="Details"')
+        self.assertContains(response, 'title="Edit"')
+        self.assertContains(response, "bi-eye")
+        self.assertContains(response, "bi-pencil")
         self.assertNotContains(response, 'aria-label="Edit matches at this URL"')
         self.assertHides(response, "personal@example.invalid", "Original note", "Work",
             route("match-detail", self.foreign_match.pk))

@@ -47,9 +47,10 @@ class FoundationViewTests(PageTests):
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/matches.html")
         self.assertEqual(response.redirect_chain, [(route("match-list"), 302)])
-        self.assertShows(response, "Corresponding source code", "https://example.org/source",
-            "/static/vendor/bootstrap/bootstrap.min.css",
+        self.assertShows(response, "/static/vendor/bootstrap/bootstrap.min.css",
             "/static/vendor/bootstrap-icons/bootstrap-icons.min.css")
+        self.assertNotContains(response, "Corresponding source code")
+        self.assertNotContains(response, "https://example.org/source")
         self.assertNotContains(response, "cdn.jsdelivr.net")
         self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
