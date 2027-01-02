@@ -157,7 +157,8 @@ class Resource(TimestampedModel):
 
     @property
     def hostname(self):
-        return urlsplit(self.url).hostname
+        hostname = urlsplit(self.url).hostname
+        return hostname.removeprefix("www.") if hostname else hostname
 
     def clean_fields(self, exclude=None):
         try:
@@ -381,6 +382,19 @@ class Match(TimestampedModel):
         self.apply_validation(status)
         self.save(update_fields=["validation_status", "validation_at", "resolved_at", "updated_at"])
         self.record_case_change(previous)
+
+    @transaction.atomic
+    def update_review(self, *, profile: Profile, revision: str, status: str, notes: str):
+        self._lock_for_review(profile, revision)
+        previous = self.validation_status, self.is_resolved
+        validated = self.apply_validation(status)
+        if not validated and self.notes == notes:
+            return False
+        self.notes = notes
+        self.updated_at = timezone.now()
+        self.save(update_fields=["validation_status", "validation_at", "resolved_at", "notes", "updated_at"])
+        self.record_case_change(previous)
+        return True
 
     @transaction.atomic
     def update_resolution(self, *, profile: Profile, revision: str, action: str, note: str):

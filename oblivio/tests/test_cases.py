@@ -56,6 +56,32 @@ class CaseTests(TestCase):
         self.assertFalse(Event.objects.filter(case=self.case).exists())
         self.assertEqual(Match.objects.filter(case=None).count(), 2)
 
+    def test_create_case_preselects_match_from_query(self):
+        other = self.make_match("other")
+        response = self.client.get("/cases/new/", {"match": other.pk})
+        form = response.context["form"]
+        self.assertIn(other.pk, form.initial["matches"])
+        self.assertIn(other.pk, form.visible)
+        revision = form.initial["revision"]
+
+        response = self.client.post(f"/cases/new/?match={other.pk}", {
+            "title": "From match", "description": "", "matches": [other.pk], "revision": revision,
+        })
+        case = Case.objects.get(title="From match")
+        self.assertRedirects(response, case.get_absolute_url())
+        self.assertEqual(list(case.matches.all()), [other])
+
+    def test_case_preselection_rejects_foreign_match(self):
+        foreign_user = User.objects.create(username="foreign-owner")
+        foreign_profile = Profile.objects.create(owner=foreign_user, display_name="Foreign")
+        foreign_attribute = foreign_profile.attributes.create(kind="alias", value="Foreign secret")
+        foreign_resource = foreign_profile.resources.create(url="https://foreign.example/")
+        foreign_match = foreign_resource.matches.create(attribute=foreign_attribute)
+
+        response = self.client.get("/cases/new/", {"match": foreign_match.pk})
+        self.assertNotIn(foreign_match.pk, response.context["form"].initial["matches"])
+        self.assertNotContains(response, "Foreign secret")
+
     def test_eligibility_and_detach(self):
         negative = self.make_match("negative", Match.ValidationStatus.CONFIRMED_NEGATIVE)
         self.case = self.save([negative], self.case)

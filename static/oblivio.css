@@ -58,3 +58,16 @@
 .match-col-removal {
     min-width: 10rem;
 }
+
+.resource-matches > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.resource-matches > summary::-webkit-details-marker {
+    display: none;
+}
+
+.match-line {
+    padding-block: .35rem;
+}

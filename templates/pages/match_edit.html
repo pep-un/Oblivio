@@ -1,0 +1,18 @@
+{% extends "main.html" %}
+{% load django_bootstrap5 %}
+{% block title %}Edit match #{{ match.pk }}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-4">Edit match #{{ match.pk }}</h1>
+<form method="post">
+  {% csrf_token %}
+  <section class="card p-3 mb-4">
+    <h2 class="h5 mb-3">Validation and notes</h2>
+    {% bootstrap_form form %}
+  </section>
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" type="submit">Save changes</button>
+    <a class="btn btn-outline-secondary" href="{% url 'oblivio:match-detail' match.pk %}">Cancel</a>
+  </div>
+</form>
+<p class="mt-4"><a href="{% url 'oblivio:resource-edit' match.resource.pk %}">Edit resource URL and attributes</a></p>
+{% endblock %}

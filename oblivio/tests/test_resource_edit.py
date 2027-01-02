@@ -85,7 +85,9 @@ class ResourceEditTests(InventoryTests):
         self.assertHides(r, "<script>Alias</script>", "Foreign private value", "Unlinked inactive")
         self.assert_original()
         for match in self.matches():
-            self.assertRedirects(self.client.get(route("match-edit", match.pk)), self.url)
+            response = self.client.get(route("match-edit", match.pk))
+            self.assertEqual(response.status_code, 200)
+            self.assertTemplateUsed(response, "pages/match_edit.html")
 
     def test_individual_validation_and_notes_are_independent(self):
         response = self.save_editor(**{

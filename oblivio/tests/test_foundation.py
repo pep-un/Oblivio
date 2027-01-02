@@ -47,9 +47,10 @@ class FoundationViewTests(PageTests):
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/matches.html")
         self.assertEqual(response.redirect_chain, [(route("match-list"), 302)])
-        self.assertShows(response, "Corresponding source code", "https://example.org/source",
-            "/static/vendor/bootstrap/bootstrap.min.css",
+        self.assertShows(response, "/static/vendor/bootstrap/bootstrap.min.css",
             "/static/vendor/bootstrap-icons/bootstrap-icons.min.css")
+        self.assertNotContains(response, "Corresponding source code")
+        self.assertNotContains(response, "https://example.org/source")
         self.assertNotContains(response, "cdn.jsdelivr.net")
         self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
@@ -97,10 +98,18 @@ class FoundationViewTests(PageTests):
                 with self.subTest(route=name):
                     response = self.client.get(reverse(f"oblivio:{name}", args=args))
                     self.assertEqual(response.status_code, 200)
-                    for label, url in (("Profile", profile_url), ("Matches", matches_url), ("Cases", route("case-list"))):
+                    for label, url, icon in (
+                        ("Profile", profile_url, "person"),
+                        ("Matches", matches_url, "card-list"),
+                        ("Cases", route("case-list"), "briefcase"),
+                    ):
                         active = label.lower() == section
                         attrs = 'class="nav-link active" aria-current="true"' if active else 'class="nav-link"'
-                        self.assertContains(response, f'<a href="{url}" {attrs}>{label}</a>', html=True)
+                        self.assertContains(
+                            response,
+                            f'<a href="{url}" {attrs}><span class="bi bi-{icon}" aria-hidden="true"></span> {label}</a>',
+                            html=True,
+                        )
                     self.assertContains(response, 'aria-current="true"', count=1)
 
     def test_action_styles_preserve_button_sizes(self):

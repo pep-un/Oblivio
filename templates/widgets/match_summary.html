@@ -1,0 +1,23 @@
+<article class="list-group-item match-line" id="match-{{ match.pk }}">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <span class="text-secondary small">#{{ match.pk }}</span>
+    <a class="fw-semibold" href="{% url 'oblivio:match-detail' match.pk %}">{{ match.attribute.get_kind_display }}</a>
+    {% include "widgets/match_validation_icon.html" with record=match detail_origin=detail_origin %}
+    {% if match.resolution_action == "remove" %}
+      <span class="badge text-bg-info">Online</span>
+    {% elif match.resolution_action == "reopen" %}
+      <span class="badge text-bg-success">Removed</span>
+    {% endif %}
+    <div class="ms-auto d-flex align-items-center gap-1">
+      {% if match.resolution_action == "remove" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'oblivio:match-resolution' match.pk %}" title="Mark removed" aria-label="Mark match removed"><span class="bi bi-check-circle" aria-hidden="true"></span></a>
+      {% elif match.resolution_action == "reopen" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'oblivio:match-resolution' match.pk %}" title="Reopen" aria-label="Reopen match"><span class="bi bi-arrow-counterclockwise" aria-hidden="true"></span></a>
+      {% endif %}
+      <div class="btn-group btn-group-sm" role="group" aria-label="Match actions">
+        <a class="btn btn-outline-secondary" href="{% url 'oblivio:match-detail' match.pk %}" title="Details" aria-label="View match details"><span class="bi bi-eye" aria-hidden="true"></span></a>
+        <a class="btn btn-outline-secondary" href="{% url 'oblivio:match-edit' match.pk %}" title="Edit" aria-label="Edit match"><span class="bi bi-pencil" aria-hidden="true"></span></a>
+      </div>
+    </div>
+  </div>
+</article>
