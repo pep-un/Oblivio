@@ -118,11 +118,6 @@ class MatchListView(MatchQuerySetMixin, FilterView):
     filterset_class = MatchFilter
     resources_per_page = 10
 
-    def get_filterset_kwargs(self, filterset_class):
-        kwargs = super().get_filterset_kwargs(filterset_class)
-        kwargs["data"] = self.request.GET
-        return kwargs
-
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         if not self.profile:

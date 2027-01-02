@@ -23,7 +23,7 @@
     <div class="card-header py-2">
       <div class="d-flex flex-wrap align-items-center gap-2">
         <strong>{{ group.resource.hostname }}</strong>
-        <a class="text-break" href="{{ group.resource.url }}" target="_blank" rel="noopener noreferrer">{{ group.resource.url }} <span class="bi bi-box-arrow-up-right" aria-hidden="true"></span></a>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ group.resource.url }}" target="_blank" rel="noopener noreferrer" title="Open source"><span class="bi bi-box-arrow-up-right" aria-hidden="true"></span> Source</a>
         <div class="ms-auto d-flex flex-wrap align-items-center gap-1">
           {% for case in group.cases %}
             <a class="btn btn-sm btn-outline-primary" href="{{ case.get_absolute_url }}" title="Open case #{{ case.pk }}"><span class="bi bi-briefcase" aria-hidden="true"></span> #{{ case.pk }}</a>

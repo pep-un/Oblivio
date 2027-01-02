@@ -51,7 +51,8 @@ class MatchListTests(InventoryTests):
         Match.objects.create(resource=unsafe_resource, attribute=self.foreign_attribute)
 
         response = self.client.get(self.url, {"profile": self.foreign.pk, "owner": self.other.pk})
-        self.assertShows(response, "https://own.example/&lt;script&gt;synthetic&lt;/script&gt;", "own.example", "Email")
+        self.assertShows(response, "own.example", "Email", "Source", 'title="Open source"')
+        self.assertNotContains(response, ">https://own.example/", html=False)
         for sensitive in (
             "foreign.example", "unsafe.example", "Foreign private value", "Second private value",
             "private@example.invalid", "Confidential label", "Private note", "<script>synthetic</script>",
@@ -61,7 +62,17 @@ class MatchListTests(InventoryTests):
         self.assertEqual(len(self.match_ids(response)), 2)
         self.assertNotIn("table", response.context)
 
-    def test_confirmed_negative_is_hidden_by_default_and_explicitly_filterable(self):
+    def test_resource_name_omits_www_and_uses_source_button(self):
+        match = self.create_match("https://www.own.example/path")
+        response = self.client.get(self.url)
+        self.assertEqual(match.resource.hostname, "own.example")
+        self.assertContains(response, "<strong>own.example</strong>", html=True)
+        self.assertNotContains(response, "<strong>www.own.example</strong>", html=True)
+        self.assertContains(response, f'href="{match.resource.url}"')
+        self.assertShows(response, 'title="Open source"', "Source", "bi-box-arrow-up-right")
+        self.assertNotContains(response, ">https://www.own.example/path", html=False)
+
+    def test_confirmed_negative_is_visible_by_default_and_explicitly_filterable(self):
         positive = self.create_match("https://positive.example/", validation_status=Match.ValidationStatus.CONFIRMED_POSITIVE)
         negative = self.create_match("https://negative.example/", validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
         removed = self.create_match(
@@ -71,19 +82,17 @@ class MatchListTests(InventoryTests):
         )
 
         response = self.client.get(self.url)
-        self.assertEqual(response.context["match_count"], 2)
-        self.assertEqual(set(self.match_ids(response)), {positive.pk, removed.pk})
-        self.assertNotContains(response, "negative.example")
-        self.assertContains(response, "All except confirmed negative")
+        self.assertEqual(response.context["match_count"], 3)
+        self.assertEqual(set(self.match_ids(response)), {positive.pk, negative.pk, removed.pk})
+        self.assertContains(response, "negative.example")
+        self.assertContains(response, "All validations")
+        self.assertNotContains(response, "All except confirmed negative")
         self.assertContains(response, 'value="confirmed_negative"')
 
         response = self.client.get(self.url, {"validation_status": "confirmed_negative"})
         self.assertEqual(self.match_ids(response), [negative.pk])
         self.assertContains(response, 'value="confirmed_negative" selected')
         self.assertContains(response, "negative.example")
-
-        response = self.client.get(self.url, {"validation_status": "all"})
-        self.assertEqual(set(self.match_ids(response)), {positive.pk, negative.pk, removed.pk})
 
     def test_quick_filters_are_reflected_in_the_filter_widget(self):
         discovered = self.create_match("https://discovered.example/")
@@ -141,7 +150,7 @@ class MatchListTests(InventoryTests):
         positive.case = case
         positive.save(update_fields=["case"])
 
-        response = self.client.get(self.url, {"validation_status": "all"})
+        response = self.client.get(self.url)
         self.assertContains(response, "resource-card")
         self.assertContains(response, "match-line")
         self.assertContains(response, "btn btn-success")

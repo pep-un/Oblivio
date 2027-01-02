@@ -47,10 +47,11 @@ class MatchDetailsTests(InventoryTests):
         self.assertIsInstance(response.context["view"], DetailView)
         self.assertTemplateUsed(response, "main.html")
         self.assertTemplateUsed(response, "pages/match_detail.html")
-        self.assertShows(response, "https://own.example/&lt;script&gt;test&lt;/script&gt;", "Email",
+        self.assertShows(response, "Source", 'title="Open source"', "Email",
                          "personal@example.invalid", "Work", "Confirmed positive", "Removed",
                          "&lt;b&gt;Original note&lt;/b&gt;", "Next line", self.edit_url,
                          f"?match={self.match.pk}", route("match-list"))
+        self.assertNotContains(response, ">https://own.example/", html=False)
         self.assertHides(response, "<script>test</script>", "<b>Original note</b>", "Foreign note",
             self.foreign_attribute.value, route("resource-edit", self.resource.pk))
         self.assertEqual(self.client.post(self.detail_url, {"notes": "Changed"}).status_code, 405)
@@ -64,7 +65,8 @@ class MatchDetailsTests(InventoryTests):
         resource_url = route("resource-detail", self.resource.pk)
         response = self.client.get(resource_url)
         self.assertTemplateUsed(response, "pages/resource_detail.html")
-        self.assertShows(response, "Alias", 'name="detail" value="resource"')
+        self.assertShows(response, "Alias", 'name="detail" value="resource"', "Source", 'title="Open source"')
+        self.assertNotContains(response, ">https://own.example/", html=False)
         self.assertNotContains(response, "Sibling")
 
         selected = self.client.get(route("match-detail", sibling.pk))

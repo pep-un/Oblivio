@@ -14,7 +14,7 @@
     {% if editing %}
       {% load django_bootstrap5 %}{% bootstrap_field form.url %}
     {% else %}
-      <div class="text-break mb-3"><a href="{{ resource.url }}" target="_blank" rel="noopener noreferrer">{{ resource.url }} <span class="bi bi-box-arrow-up-right" aria-hidden="true"></span></a></div>
+      <div class="mb-3"><a class="btn btn-sm btn-outline-secondary" href="{{ resource.url }}" target="_blank" rel="noopener noreferrer" title="Open source"><span class="bi bi-box-arrow-up-right" aria-hidden="true"></span> Source</a></div>
     {% endif %}
     <dl class="row mb-0">
       <dt class="col-sm-3">Site</dt><dd class="col-sm-9 text-break">{{ resource.hostname }}</dd>

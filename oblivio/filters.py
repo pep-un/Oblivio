@@ -27,8 +27,8 @@ class MatchFilter(InventoryFilter):
                         empty_label="All types")
     validation_status = ChoiceFilter(
         label="Validation",
-        choices=[("review", "To review"), ("all", "All validations"), *Match.ValidationStatus.choices],
-        empty_label="All except confirmed negative",
+        choices=[("review", "To review"), *Match.ValidationStatus.choices],
+        empty_label="All validations",
         method="filter_validation_status",
     )
     removal = ChoiceFilter(
@@ -41,17 +41,9 @@ class MatchFilter(InventoryFilter):
         choices=(("unassigned", "No case"), ("assigned", "Assigned to a case")),
     )
 
-    def filter_queryset(self, queryset):
-        queryset = super().filter_queryset(queryset)
-        if not self.form.cleaned_data.get("validation_status"):
-            queryset = queryset.exclude(validation_status=Match.ValidationStatus.CONFIRMED_NEGATIVE)
-        return queryset
-
     def filter_validation_status(self, queryset, name, value):
         if value == "review":
             return queryset.filter(validation_status=Match.ValidationStatus.DISCOVERED)
-        if value == "all":
-            return queryset
         return queryset.filter(validation_status=value)
 
     def filter_case(self, queryset, name, value):

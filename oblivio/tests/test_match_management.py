@@ -65,7 +65,7 @@ class MatchManagementTests(InventoryTests):
         self.assertEqual(ids, {self.removed.pk})
         self.assertContains(response, "3<span class=\"visually-hidden\"> active filters")
         ids, _ = self.filtered_ids()
-        self.assertEqual(ids, {self.positive.pk, self.discovered.pk, self.removed.pk})
+        self.assertEqual(ids, {self.positive.pk, self.negative.pk, self.discovered.pk, self.removed.pk})
 
     def test_plain_text_url_and_site_filters_combine_and_count(self):
         url_match = self.at_url("https://News.Example/path/OWN.example?search=ALPHA")
@@ -73,14 +73,14 @@ class MatchManagementTests(InventoryTests):
         self.assertEqual(ids, {url_match.pk})
         self.assertShows(response, 'name="url"', 'name="site"',
             '1<span class="visually-hidden"> active filter')
-        own = {self.positive.pk, self.discovered.pk}
+        own = {self.positive.pk, self.negative.pk, self.discovered.pk}
         self.assertEqual(self.filtered_ids(url="OWN.EXAMPLE")[0], own | {url_match.pk})
         self.assertEqual(self.filtered_ids(site="OWN.EXAMPLE")[0], own)
         ids, response = self.filtered_ids(url="alpha", site="NEWS", kind="email")
         self.assertEqual(ids, {url_match.pk})
         self.assertContains(response, '3<span class="visually-hidden"> active filters')
         ids, response = self.filtered_ids(url="  ", site="  ")
-        self.assertEqual(len(ids), 4)
+        self.assertEqual(len(ids), 5)
         self.assertNotContains(response, 'active filter')
         for field in ("site", "url"):
             self.assertFalse(self.filtered_ids(**{field: "FOREIGN"})[0])
@@ -92,7 +92,8 @@ class MatchManagementTests(InventoryTests):
             ("NEWS.EX", {special.pk}), ("8443", set()), ("path", set()),
             ("news.example:8443", set()), ("news.example/path", set()),
             ("news.*", set()), ("2001:db8", {ipv6.pk}), ("9090", set()),
-            ("2001:db8::1", {ipv6.pk}), ("own.example", {self.positive.pk, self.discovered.pk}),
+            ("2001:db8::1", {ipv6.pk}),
+            ("own.example", {self.positive.pk, self.negative.pk, self.discovered.pk}),
         ):
             with self.subTest(query=query):
                 ids, _ = self.filtered_ids(site=query)
@@ -107,7 +108,7 @@ class MatchManagementTests(InventoryTests):
             ("not_applicable", {self.negative.pk, self.discovered.pk}),
         ):
             with self.subTest(state=state):
-                ids, _ = self.filtered_ids(removal=state, validation_status="all")
+                ids, _ = self.filtered_ids(removal=state)
                 self.assertEqual(ids, expected)
         ids, response = self.filtered_ids(validation_status="confirmed_negative", removal="removed")
         self.assertFalse(ids)
@@ -145,7 +146,7 @@ class MatchManagementTests(InventoryTests):
         self.assertNotContains(response, "foreign.example")
 
     def test_removal_is_always_visible_and_only_enabled_when_applicable(self):
-        response = self.client.get(self.list_url, {"validation_status": "all"})
+        response = self.client.get(self.list_url)
         for match in (self.positive, self.removed):
             self.assertContains(response, self.action_url(match, "resolution"))
         for match in (self.negative, self.discovered, self.foreign_match):
@@ -208,8 +209,8 @@ class MatchManagementTests(InventoryTests):
         visible_ids = {
             match.pk for group in page.context["resource_groups"] for match in group["matches"]
         }
-        self.assertNotIn(self.negative.pk, visible_ids)
-        self.assertNotIn(second.pk, visible_ids)
+        self.assertIn(self.negative.pk, visible_ids)
+        self.assertIn(second.pk, visible_ids)
 
     def test_quick_validation_rejects_stale_invalid_and_already_confirmed_requests(self):
         url = self.action_url(self.discovered, "validation")

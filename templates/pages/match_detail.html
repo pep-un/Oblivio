@@ -20,7 +20,7 @@
 <section class="card p-3 mb-4">
   <h2 class="h5 mb-3">Exposure and tracking</h2>
   <dl class="row">
-    <dt class="col-sm-3">Resource</dt><dd class="col-sm-9 text-break"><a href="{{ match.resource.url }}" target="_blank" rel="noopener noreferrer">{{ match.resource.url }} <span class="bi bi-box-arrow-up-right" aria-hidden="true"></span></a></dd>
+    <dt class="col-sm-3">Resource</dt><dd class="col-sm-9"><a class="btn btn-sm btn-outline-secondary" href="{{ match.resource.url }}" target="_blank" rel="noopener noreferrer" title="Open source"><span class="bi bi-box-arrow-up-right" aria-hidden="true"></span> Source</a></dd>
     <dt class="col-sm-3">Site</dt><dd class="col-sm-9">{{ match.resource.hostname }}</dd>
     <dt class="col-sm-3">Validation</dt><dd class="col-sm-9">{{ match.get_validation_status_display }}{% if match.validation_at %}<div class="text-secondary small">{{ match.validation_at }}</div>{% endif %}</dd>
     <dt class="col-sm-3">Removal</dt><dd class="col-sm-9">{{ match.get_removal_display }}{% if match.resolved_at %}<div class="text-secondary small">{{ match.resolved_at }}</div>{% endif %}</dd>

@@ -17,13 +17,13 @@
         {% with route=request.resolver_match.url_name %}
           <ul class="nav nav-pills col-12 col-md-auto order-3 order-md-0 flex-wrap gap-1">
             <li class="nav-item">
-              <a href="{% url 'oblivio:profile' %}" {% if route|slice:":7" == "profile" or route|slice:":10" == "attribute-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}>Profile</a>
+              <a href="{% url 'oblivio:profile' %}" {% if route|slice:":7" == "profile" or route|slice:":10" == "attribute-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}><span class="bi bi-person" aria-hidden="true"></span> Profile</a>
             </li>
             <li class="nav-item">
-              <a href="{% url 'oblivio:match-list' %}" {% if route|slice:":6" == "match-" or route|slice:":9" == "resource-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}>Matches</a>
+              <a href="{% url 'oblivio:match-list' %}" {% if route|slice:":6" == "match-" or route|slice:":9" == "resource-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}><span class="bi bi-card-list" aria-hidden="true"></span> Matches</a>
             </li>
             <li class="nav-item">
-              <a href="{% url 'oblivio:case-list' %}" {% if route|slice:":5" == "case-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}>Cases</a>
+              <a href="{% url 'oblivio:case-list' %}" {% if route|slice:":5" == "case-" %}class="nav-link active" aria-current="true"{% else %}class="nav-link"{% endif %}><span class="bi bi-briefcase" aria-hidden="true"></span> Cases</a>
             </li>
           </ul>
         {% endwith %}

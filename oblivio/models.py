@@ -157,7 +157,8 @@ class Resource(TimestampedModel):
 
     @property
     def hostname(self):
-        return urlsplit(self.url).hostname
+        hostname = urlsplit(self.url).hostname
+        return hostname.removeprefix("www.") if hostname else hostname
 
     def clean_fields(self, exclude=None):
         try:
