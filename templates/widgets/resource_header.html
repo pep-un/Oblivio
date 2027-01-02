@@ -5,6 +5,10 @@
     {% if editing %}
       <a class="btn btn-outline-primary" href="{% url 'oblivio:resource-detail' resource.pk %}">View resource</a>
     {% else %}
+      <form method="post" action="{% url 'oblivio:resource-check' resource.pk %}" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-primary">Check</button>
+      </form>
       <a class="btn btn-primary" href="{% url 'oblivio:resource-edit' resource.pk %}"><span class="bi bi-pencil" aria-hidden="true"></span> Edit resource</a>
     {% endif %}
   </div>

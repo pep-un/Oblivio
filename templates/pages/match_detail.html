@@ -3,6 +3,27 @@
 {% block title %}Resource details{% endblock %}
 {% block content %}
   {% include "widgets/resource_header.html" with editing=form %}
+  {% if checked %}
+  <section class="card p-3 mb-4" aria-label="Page check results">
+    <h2 class="h5 mb-3">Page check</h2>
+    {% if check_results %}
+      <ul class="list-group">
+        {% for result in check_results %}
+          <li class="list-group-item text-break">
+            #{{ result.match.pk }} · {{ result.match.attribute.get_kind_display }} ·
+            {% if result.status == "present" %}Still on the page
+            {% elif result.status == "absent" %}Not found on the page
+            {% elif result.status == "offline" %}Not found — page offline ({{ result.error }})
+            {% else %}Check failed: {{ result.error }}{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="text-secondary small mt-2 mb-0">“Not found” means the value was absent from the analyzed page or the page is offline; it does not prove erasure.</p>
+    {% else %}
+      <p class="text-secondary mb-0">No confirmed positive match to check on this resource.</p>
+    {% endif %}
+  </section>
+  {% endif %}
   <section class="card p-3 mb-4">
     <h2 class="h5 mb-3">Associated personal data</h2>
     {% block controls %}{% endblock %}
@@ -46,7 +67,17 @@
               {% if form %}{% bootstrap_field row.notes show_label="skip" wrapper_class="mb-0" %}
               {% else %}{{ record.notes|linebreaksbr|default:"—" }}{% endif %}
             </td>
-            <td class="text-end text-nowrap">{% if record.pk %}{% include "widgets/match_actions.html" with match=record only %}{% endif %}</td>
+            <td class="text-end text-nowrap">
+              {% if record.pk %}
+                {% if not form %}
+                  <form method="post" action="{% url 'oblivio:match-check' record.pk %}" class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Check</button>
+                  </form>
+                {% endif %}
+                {% include "widgets/match_actions.html" with match=record only %}
+              {% endif %}
+            </td>
           </tr>
           {% endwith %}
         {% empty %}
