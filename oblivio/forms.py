@@ -1,7 +1,7 @@
 from django import forms
 from django.core.paginator import Paginator
 
-from .correspondence import eligible_matches
+from .correspondence import LANGUAGES, eligible_matches
 from .models import Case, Event, Match, ProfileAttribute, Resource
 
 ProfileAttributeForm = forms.modelform_factory(
@@ -182,6 +182,9 @@ class CorrespondenceForm(forms.Form):
         label="Template",
         choices=[("request", "Erasure request"), ("reminder", "Reminder")],
         widget=forms.RadioSelect,
+    )
+    language = forms.ChoiceField(
+        label="Language", choices=list(LANGUAGES.items()), initial="en", required=False,
     )
     matches = CorrespondenceMatchChoiceField(
         queryset=Match.objects.none(), widget=forms.CheckboxSelectMultiple,

@@ -1,0 +1,11 @@
+{% autoescape off %}Estimados señores:
+
+{% if request_date %}En referencia a nuestra solicitud de fecha {{ request_date|date:"Y-m-d" }}{% else %}En referencia a nuestra solicitud original ([fecha de la solicitud original]){% endif %}, les recordamos que la supresión de los datos personales incluidos a continuación sigue pendiente.
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Les agradecemos que confirmen la supresión de estos datos e nos informen de las medidas adoptadas sin demora indebida.
+
+Atentamente,
+{{ profile_name }}
+{% endautoescape %}

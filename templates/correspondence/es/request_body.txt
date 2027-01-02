@@ -1,0 +1,11 @@
+{% autoescape off %}Estimados señores:
+
+De conformidad con el artículo 17 del Reglamento General de Protección de Datos (RGPD), solicitamos formalmente la supresión de los datos personales incluidos a continuación.
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Les agradecemos que confirmen la supresión de estos datos e nos informen de las medidas adoptadas sin demora indebida.
+
+Atentamente,
+{{ profile_name }}
+{% endautoescape %}

@@ -438,6 +438,7 @@ class CaseCorrespondence(CaseScope, FormPageMixin, FormView):
             subject, body = render_draft(
                 self.case, form.cleaned_data["matches"],
                 kind=form.cleaned_data["kind"], request_date=form.cleaned_data["request_date"],
+                language=form.cleaned_data["language"] or "en",
             )
         except ValidationError as error:
             form.add_error(None, error)

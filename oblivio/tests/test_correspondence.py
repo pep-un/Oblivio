@@ -37,6 +37,11 @@ class CorrespondenceTests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         form = response.context["form"]
+        self.assertEqual(form.fields["language"].initial, "en")
+        self.assertEqual(
+            [choice[0] for choice in form.fields["language"].choices],
+            ["en", "fr", "de", "es", "it"],
+        )
         self.assertEqual(list(form.fields["matches"].queryset), [self.positive, second_positive])
         self.assertEqual(list(eligible_matches(self.case)), [self.positive, second_positive])
         self.assertEqual(form.initial["matches"], [self.positive.pk, second_positive.pk])
@@ -59,6 +64,25 @@ class CorrespondenceTests(TestCase):
         self.assertContains(response, "Draft preview")
         self.assertEqual(Event.objects.count(), 0)
         self.assertEqual(len(mail.outbox), 0)
+
+    def test_language_templates_render(self):
+        markers = {
+            "en": "Pursuant to Article 17",
+            "fr": "Conformément à",
+            "de": "Gemäß Artikel 17",
+            "es": "De conformidad con el artículo 17",
+            "it": "Ai sensi",
+        }
+        for language, marker in markers.items():
+            with self.subTest(language=language):
+                response = self.preview(language=language)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(marker, response.context["body"])
+                self.assertIn("https://test.example/", response.context["body"])
+                reminder = self.preview(language=language, kind="reminder")
+                self.assertEqual(reminder.status_code, 200)
+                self.assertIn("https://test.example/", reminder.context["body"])
+                self.assertNotIn('case "Erasure"', reminder.context["body"])
 
     def test_reminder_placeholder_and_request_date(self):
         response = self.preview(kind="reminder")
@@ -102,6 +126,11 @@ class CorrespondenceTests(TestCase):
         self.assertIsNone(response.context.get("subject"))
         self.assertContains(response, "valid choice")
 
+    def test_invalid_language_rejected(self):
+        response = self.preview(language="xx")
+        self.assertIsNone(response.context.get("subject"))
+        self.assertContains(response, "valid choice")
+
     def test_preview_escapes_html(self):
         self.profile.display_name = "<b>Owner</b>"
         self.profile.save()
@@ -139,6 +168,8 @@ class CorrespondenceTests(TestCase):
             render_draft(self.case, [self.negative], kind="request")
         with self.assertRaises(ValidationError):
             render_draft(self.case, [self.positive], kind="unknown")
+        with self.assertRaises(ValidationError):
+            render_draft(self.case, [self.positive], kind="request", language="xx")
         other_case = Case.objects.create(profile=self.profile, title="Other")
         with self.assertRaises(ValidationError):
             render_draft(other_case, [self.positive], kind="request")

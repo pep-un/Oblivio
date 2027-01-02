@@ -1,0 +1,11 @@
+{% autoescape off %}Gentili Signore e Signori,
+
+Ai sensi dell’article 17 del Regolamento generale sulla protezione dei dati (RGPD), richiediamo formalmente la cancellazione dei dati personali indicati di seguito.
+
+{% for match in matches %}- {{ match.kind }}: {{ match.url }}
+{% endfor %}
+Vi ringraziamo di confermare la cancellazione di questi dati e di informarci delle misure adottate senza ritardo ingiustificato.
+
+Cordiali saluti,
+{{ profile_name }}
+{% endautoescape %}

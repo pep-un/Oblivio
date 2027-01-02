@@ -10,14 +10,14 @@ from django.template.loader import render_to_string
 
 from .models import Case, Match
 
-SUBJECT_TEMPLATES = {
-    "request": "correspondence/request_subject.txt",
-    "reminder": "correspondence/reminder_subject.txt",
+LANGUAGES = {
+    "en": "English",
+    "fr": "Français",
+    "de": "Deutsch",
+    "es": "Español",
+    "it": "Italiano",
 }
-BODY_TEMPLATES = {
-    "request": "correspondence/request_body.txt",
-    "reminder": "correspondence/reminder_body.txt",
-}
+TEMPLATE_KINDS = {"request", "reminder"}
 
 
 def eligible_matches(case: Case):
@@ -27,10 +27,12 @@ def eligible_matches(case: Case):
     ).order_by("pk")
 
 
-def render_draft(case: Case, matches, kind: str, request_date=None) -> tuple[str, str]:
+def render_draft(case: Case, matches, kind: str, request_date=None, language: str = "en") -> tuple[str, str]:
     """Render subject and body in memory for manual copying."""
-    if kind not in BODY_TEMPLATES:
+    if kind not in TEMPLATE_KINDS:
         raise ValidationError("Choose a correspondence template.")
+    if language not in LANGUAGES:
+        raise ValidationError("Choose a correspondence language.")
     entries = list(matches)
     if not entries:
         raise ValidationError("Select at least one confirmed positive match.")
@@ -46,6 +48,7 @@ def render_draft(case: Case, matches, kind: str, request_date=None) -> tuple[str
             for match in entries
         ],
     }
-    subject = render_to_string(SUBJECT_TEMPLATES[kind], context).strip()
-    body = render_to_string(BODY_TEMPLATES[kind], context).strip()
+    template_base = f"correspondence/{language}/{kind}"
+    subject = render_to_string(f"{template_base}_subject.txt", context).strip()
+    body = render_to_string(f"{template_base}_body.txt", context).strip()
     return subject, body
