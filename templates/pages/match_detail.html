@@ -13,11 +13,12 @@
             #{{ result.match.pk }} · {{ result.match.attribute.get_kind_display }} ·
             {% if result.status == "present" %}Still on the page
             {% elif result.status == "absent" %}Not found on the page
+            {% elif result.status == "offline" %}Not found — page offline ({{ result.error }})
             {% else %}Check failed: {{ result.error }}{% endif %}
           </li>
         {% endfor %}
       </ul>
-      <p class="text-secondary small mt-2 mb-0">“Not found” means the value was not found in the analyzed page; it does not prove erasure.</p>
+      <p class="text-secondary small mt-2 mb-0">“Not found” means the value was absent from the analyzed page or the page is offline; it does not prove erasure.</p>
     {% else %}
       <p class="text-secondary mb-0">No confirmed positive match to check on this resource.</p>
     {% endif %}

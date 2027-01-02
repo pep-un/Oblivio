@@ -30,10 +30,14 @@ class UnsafeDestination(CheckError):
     """The destination is not a public HTTP(S) address."""
 
 
+class PageNotFound(CheckError):
+    """The page is offline or missing (HTTP 404/410): the check is not found."""
+
+
 @dataclass
 class MatchCheck:
     match: Match
-    status: str  # "present", "absent" or "error"
+    status: str  # "present", "absent", "offline" or "error"
     error: str = ""
 
 
@@ -61,6 +65,23 @@ def ensure_public_url(url):
     return canonical
 
 
+def _read_page(response):
+    """Return the page text or raise the typed check error for this response."""
+    if response.status_code in (404, 410):
+        raise PageNotFound(f"HTTP {response.status_code}")
+    if response.is_error:
+        raise CheckError(f"The page returned HTTP {response.status_code}.")
+    content_type = response.headers.get("content-type", "")
+    if "html" not in content_type and "text/plain" not in content_type:
+        raise CheckError("Only HTML pages are supported for now.")
+    body = b""
+    for chunk in response.iter_bytes():
+        body += chunk
+        if len(body) > MAX_BYTES:
+            raise CheckError("The page is too large to analyze.")
+    return html_to_text(body)
+
+
 def fetch_text(url, *, transport=None):
     """Download an HTML page and return its text, within bounded limits."""
     original_scheme = urlsplit(url).scheme
@@ -77,17 +98,7 @@ def fetch_text(url, *, transport=None):
                         if original_scheme == "https" and urlsplit(current).scheme != "https":
                             raise UnsafeDestination("HTTPS downgrade is not allowed.")
                         continue
-                    if response.is_error:
-                        raise CheckError(f"The page returned HTTP {response.status_code}.")
-                    content_type = response.headers.get("content-type", "")
-                    if "html" not in content_type and "text/plain" not in content_type:
-                        raise CheckError("Only HTML pages are supported for now.")
-                    body = b""
-                    for chunk in response.iter_bytes():
-                        body += chunk
-                        if len(body) > MAX_BYTES:
-                            raise CheckError("The page is too large to analyze.")
-                    return html_to_text(body)
+                    return _read_page(response)
             except httpx.HTTPError:
                 raise CheckError("The page could not be downloaded.") from None
     raise CheckError("Too many redirections.")
@@ -106,6 +117,8 @@ def check_resource(resource, matches, *, fetcher=None):
     matches = list(matches)
     try:
         text = normalize_text(fetcher(resource.url))
+    except PageNotFound as error:
+        return [MatchCheck(match, "offline", str(error)) for match in matches]
     except CheckError as error:
         return [MatchCheck(match, "error", str(error)) for match in matches]
     results = []

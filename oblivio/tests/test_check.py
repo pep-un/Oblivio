@@ -6,6 +6,7 @@ from django.test import Client, TestCase
 
 from oblivio.checker import (
     CheckError,
+    PageNotFound,
     UnsafeDestination,
     check_resource,
     ensure_public_url,
@@ -90,11 +91,19 @@ class FetchTextTests(TestCase):
             self.fetch(handler)
 
     def test_http_error_and_unsupported_content(self):
-        with self.assertRaises(CheckError):
-            self.fetch(lambda request: httpx.Response(404, text=""))
+        for status in (403, 500):
+            with self.assertRaises(CheckError) as caught:
+                self.fetch(lambda request, status=status: httpx.Response(status, text=""))
+            self.assertNotIsInstance(caught.exception, PageNotFound)
         with self.assertRaises(CheckError):
             self.fetch(lambda request: httpx.Response(
                 200, headers={"content-type": "application/pdf"}, content=b"%PDF"))
+
+    def test_404_and_410_mean_page_offline(self):
+        for status in (404, 410):
+            with self.assertRaises(PageNotFound) as caught:
+                self.fetch(lambda request, status=status: httpx.Response(status, text=""))
+            self.assertEqual(str(caught.exception), f"HTTP {status}")
 
     def test_rejects_oversized_and_failed_downloads(self):
         with patch("oblivio.checker.MAX_BYTES", 10):
@@ -130,6 +139,13 @@ class CheckResourceTests(TestCase):
         results = check_resource(self.resource, self.matches, fetcher=failing)
         self.assertEqual([(result.status, result.error) for result in results],
                          [("error", "boom"), ("error", "boom")])
+
+    def test_page_not_found_is_offline_not_error(self):
+        def gone(url):
+            raise PageNotFound("HTTP 404")
+        results = check_resource(self.resource, self.matches, fetcher=gone)
+        self.assertEqual([(result.status, result.error) for result in results],
+                         [("offline", "HTTP 404"), ("offline", "HTTP 404")])
 
     def test_writes_nothing(self):
         before = list(Match.objects.values_list("pk", "validation_status", "resolved_at", "notes"))
@@ -168,6 +184,12 @@ class CheckViewTests(TestCase):
         with patch("oblivio.checker.fetch_text", side_effect=CheckError("boom")):
             response = self.client.post(self.match_url)
         self.assertContains(response, "Check failed: boom")
+
+    def test_404_is_displayed_as_page_offline(self):
+        with patch("oblivio.checker.fetch_text", side_effect=PageNotFound("HTTP 404")):
+            response = self.client.post(self.match_url)
+        self.assertContains(response, "Not found — page offline (HTTP 404)")
+        self.assertNotContains(response, "Check failed")
 
     def test_resource_check_covers_only_positive_matches(self):
         response = self.post(self.resource_url, page="")
