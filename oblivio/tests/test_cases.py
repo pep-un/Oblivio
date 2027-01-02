@@ -65,6 +65,8 @@ class CaseTests(TestCase):
         for icon in ("bi-pencil", "bi-envelope", "bi-check-circle", "bi-trash", "bi-plus-lg"):
             self.assertContains(response, icon)
         self.assertContains(response, "Add an event to the timeline")
+        self.assertContains(response, "text-nowrap", count=5)
+        self.assertNotContains(response, "oblivio-action")
 
     def test_quick_validation_returns_to_case(self):
         discovered = self.make_match("pending")
