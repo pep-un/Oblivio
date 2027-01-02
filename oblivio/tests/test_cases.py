@@ -56,6 +56,29 @@ class CaseTests(TestCase):
         self.assertFalse(Event.objects.filter(case=self.case).exists())
         self.assertEqual(Match.objects.filter(case=None).count(), 2)
 
+    def test_case_detail_uses_inventory_cards_and_action_icons(self):
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, "widgets/resource_card.html")
+        self.assertTemplateUsed(response, "widgets/match_summary.html")
+        self.assertContains(response, "resource-card")
+        self.assertContains(response, "match-line")
+        for icon in ("bi-pencil", "bi-envelope", "bi-check-circle", "bi-trash", "bi-plus-lg"):
+            self.assertContains(response, icon)
+        self.assertContains(response, "Add an event to the timeline")
+
+    def test_quick_validation_returns_to_case(self):
+        discovered = self.make_match("pending")
+        self.case = self.save([self.match, discovered], self.case)
+        discovered.refresh_from_db()
+        page = self.client.get(self.url)
+        self.assertContains(page, f'name="detail" value="case-{self.case.pk}"')
+        response = self.client.post(route("match-validation", discovered.pk), {
+            "validation_status": Match.ValidationStatus.CONFIRMED_POSITIVE,
+            "revision": discovered.revision,
+            "detail": f"case-{self.case.pk}",
+        })
+        self.assertRedirects(response, self.url)
+
     def test_create_case_preselects_match_from_query(self):
         other = self.make_match("other")
         response = self.client.get("/cases/new/", {"match": other.pk})

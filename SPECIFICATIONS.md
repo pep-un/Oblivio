@@ -53,13 +53,13 @@ Erasure is the only purpose of a Case. Access requests, rectification, objection
 ### F03 — Cases
 
 - A Case represents an erasure effort and groups selected matches from the same profile. A match belongs to at most one case. A case may initially be empty. It has a title, description and open/resolved state. A Case can be opened from a Match with that Match optionally preselected; foreign or already assigned matches cannot be injected through the selection parameter.
-- Manually attach or detach matches; reject cross-profile assignments. Inventory Resource headers show assigned Cases and unassigned counts without duplicating Case information on each Match row. Resolve a case only when it has at least one confirmed positive match, all positive matches are resolved, and no discovered matches remain. Negative matches do not contribute. Reopen a resolved case immediately if this condition ceases to hold.
+- Manually attach or detach matches; reject cross-profile assignments. Inventory Resource headers show assigned Cases and unassigned counts without duplicating Case information on each Match row. Case detail uses the same Resource cards and compact Match lines as the inventory. Resolve a case only when it has at least one confirmed positive match, all positive matches are resolved, and no discovered matches remain. Negative matches do not contribute. Reopen a resolved case immediately if this condition ceases to hold.
 - Case deletion requires confirmation and preserves its matches by detaching them.
 
 ### F04 — Case events
 
 - Each Event belongs to exactly one Case and records an action in that case. No independent profile, resource, match, organization or other object attachment.
-- Display a vertical timeline on the case detail, latest occurrence first, using a stable tie breaker. Support manually entered action types: comment, request sent, reminder sent, response received and other. Every action can include a comment; a comment is mandatory for comment-only entries. Permit a past action date.
+- Display a vertical timeline on the case detail, latest occurrence first, using a stable tie breaker. The timeline header provides an Add an event to the timeline action. Support manually entered action types: comment, request sent, reminder sent, response received and other. Every action can include a comment; a comment is mandatory for comment-only entries. Permit a past action date.
 - Record case creation, match association changes, relevant validation/removal changes and case state changes automatically. Add a corrective event instead of silently editing history; deletion of a case removes its timeline. Events about communication are user-entered assertions, not proof of delivery.
 - Manual match actions outside a case keep their current state, note and dates without creating Events.
 
